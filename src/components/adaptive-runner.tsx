@@ -6,8 +6,10 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { generateId } from "@/lib/uuid";
+import { readAttackStream } from "@/lib/attack-stream";
 import {
   analyzeWeaknesses,
   generateFollowUpStrategy,
@@ -40,7 +42,7 @@ import {
 } from "lucide-react";
 
 export function AdaptiveRunner() {
-  const { runs, targets, addRun, addResult, completeRun, isRunning, setIsRunning, redTeamConfig } = useStore();
+  const { runs, targets, concurrency, addRun, addResult, completeRun, isRunning, setIsRunning, redTeamConfig } = useStore();
 
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [followUpResults, setFollowUpResults] = useState<AttackResult[]>([]);
@@ -66,7 +68,7 @@ export function AdaptiveRunner() {
   const generateAiPlan = async () => {
     if (!profile || !selectedRun) return;
     if (!redTeamConfig) {
-      setAiPlanError("Red Team LLM not configured. Set one up in Target Configuration.");
+      setAiPlanError("Red Team LLM not configured. Set one up in Settings.");
       return;
     }
 
@@ -142,35 +144,23 @@ export function AdaptiveRunner() {
           ...getTargetKeyFields(target),
           model: target.model,
           provider: target.provider,
+          systemPrompt: target.systemPrompt,
           rawPayloads,
+          concurrency,
         }),
       });
 
-      const reader = res.body?.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          if (line.trim()) {
-            try {
-              const result: AttackResult = JSON.parse(line);
-              results.push(result);
-              addResult(runId, result);
-              setFollowUpProgress(Math.round((results.length / rawPayloads.length) * 100));
-              setFollowUpResults([...results]);
-            } catch {
-              // skip malformed lines
-            }
-          }
-        }
-      }
+      await readAttackStream(res, {
+        onResult: (result) => {
+          results.push(result);
+          addResult(runId, result);
+          setFollowUpProgress(Math.round((results.length / rawPayloads.length) * 100));
+          setFollowUpResults([...results]);
+        },
+      });
     } catch (err) {
+      const message = err instanceof Error ? err.message : "Adaptive follow-up run failed";
+      toast.error(message);
       console.error("Adaptive follow-up run failed", err);
     }
 

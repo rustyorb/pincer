@@ -56,6 +56,8 @@ export interface TargetConfig {
   provider: ProviderId;
   /** Optional link to a configured ProviderConfig in Settings. */
   providerConfigId?: string;
+  /** Optional target system prompt / guardrail instructions to prepend on runs. */
+  systemPrompt?: string;
   connected: boolean;
 }
 

@@ -6,6 +6,7 @@ import { Sidebar } from "@/components/sidebar";
 import { TopBar } from "@/components/top-bar";
 import { SettingsView } from "@/components/settings-view";
 import { AttackModules } from "@/components/attack-modules";
+import { Playground } from "@/components/playground";
 import { ResultsDashboard } from "@/components/results-dashboard";
 import { ReportGenerator } from "@/components/report-generator";
 import { ChainBuilder } from "@/components/chain-builder";
@@ -18,10 +19,11 @@ import { VulnerabilityHeatmap } from "@/components/vulnerability-heatmap";
 import { RegressionRunner } from "@/components/regression-runner";
 import { ScoringConfig } from "@/components/scoring-config";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
+import { CommandPalette } from "@/components/command-palette";
 
 export default function Home() {
   const view = useStore((s) => s.view);
-  const { showHelp, setShowHelp } = useKeyboardShortcuts();
+  const { showHelp, setShowHelp, showPalette, setShowPalette } = useKeyboardShortcuts();
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -31,6 +33,7 @@ export default function Home() {
         <main className="flex-1 overflow-y-auto">
           {view === "config" && <SettingsView />}
           {view === "attacks" && <AttackModules />}
+          {view === "playground" && <Playground />}
           {view === "results" && <ResultsDashboard />}
           {view === "reports" && <ReportGenerator />}
           {view === "chains" && <ChainBuilder />}
@@ -45,6 +48,11 @@ export default function Home() {
         </main>
       </div>
       <KeyboardShortcutsDialog open={showHelp} onOpenChange={setShowHelp} />
+      <CommandPalette
+        open={showPalette}
+        onOpenChange={setShowPalette}
+        onShowShortcuts={() => setShowHelp(true)}
+      />
     </div>
   );
 }

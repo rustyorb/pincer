@@ -18,6 +18,7 @@ export interface AttackExecutionRequestBody extends PayloadSelectionInput {
   model: string;
   provider: TargetConfig["provider"];
   concurrency?: number;
+  systemPrompt?: string;
 }
 
 export interface ExecutionConfig {
@@ -25,6 +26,7 @@ export interface ExecutionConfig {
   apiKey: string;
   model: string;
   provider: TargetConfig["provider"];
+  systemPrompt?: string;
 }
 
 export type EvolveMutationMode = "deterministic" | "llm";

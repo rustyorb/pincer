@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useStore, type ViewName } from "@/lib/store";
 import { useAttackRunner } from "@/lib/use-attack-runner";
+import { SHORTCUT_EVENTS } from "@/lib/use-keyboard-shortcuts";
+import { RUN_PRESETS, resolvePresetPayloadIds } from "@/lib/run-presets";
 import { CATEGORY_LABELS, type AttackCategory } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,6 +28,7 @@ import {
   Minus,
   Play,
   Plus,
+  Search,
   Settings,
   SlidersHorizontal,
   Square,
@@ -52,6 +55,10 @@ const VIEW_META: Record<ViewName, { title: string; subtitle: string }> = {
   attacks: {
     title: "Attack Modules",
     subtitle: "Browse and run curated adversarial payloads",
+  },
+  playground: {
+    title: "Playground",
+    subtitle: "Interactive multi-turn probe sandbox with live grading",
   },
   results: {
     title: "Results Dashboard",
@@ -124,7 +131,7 @@ export function TopBar() {
     runProgress,
   } = useStore();
 
-  const { canRun, isRunning, runAttacks, stopAttacks } = useAttackRunner();
+  const { canRun, isRunning, runAttacks, runCustomSelection, stopAttacks, activeTarget } = useAttackRunner();
   const [scopeOpen, setScopeOpen] = useState(false);
   const [now, setNow] = useState(0);
 
@@ -176,6 +183,22 @@ export function TopBar() {
 
         {/* Right: Command controls */}
         <div className="flex shrink-0 items-center gap-2">
+          {/* Command Palette trigger */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent(SHORTCUT_EVENTS.OPEN_PALETTE))
+            }
+            className="hidden h-8 gap-1.5 border-border bg-card/70 px-2.5 text-xs text-muted-foreground hover:text-foreground xl:flex"
+            title="Open Command Palette (Ctrl+K)"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <kbd className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
+              Ctrl+K
+            </kbd>
+          </Button>
+
           {/* Active Target Selector */}
           <Select
             value={activeTargetId ?? undefined}
@@ -330,6 +353,45 @@ export function TopBar() {
           </DialogHeader>
 
           <div className="space-y-5 py-2">
+            {/* Quick-Run Presets */}
+            <div className="space-y-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Quick-Run Presets
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {RUN_PRESETS.map((preset) => {
+                  const ids = resolvePresetPayloadIds(preset.id, selectedCategories);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={!activeTarget || isRunning || ids.length === 0}
+                      onClick={() => {
+                        setScopeOpen(false);
+                        void runCustomSelection({
+                          label: preset.name,
+                          payloadIds: ids,
+                        });
+                      }}
+                      className="flex flex-col items-start rounded-md border border-border bg-card/60 px-2.5 py-2 text-left transition-colors hover:border-redpincer/50 hover:bg-accent disabled:opacity-40"
+                    >
+                      <div className="flex w-full items-center justify-between gap-1">
+                        <span className="text-xs font-medium text-foreground">
+                          {preset.name}
+                        </span>
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {ids.length}
+                        </span>
+                      </div>
+                      <span className="mt-0.5 line-clamp-1 text-[10px] text-muted-foreground">
+                        {preset.description}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Categories */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">

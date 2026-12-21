@@ -116,6 +116,59 @@ describe("store", () => {
       useStore.getState().setSettingsTab("targets");
       expect(useStore.getState().settingsTab).toBe("targets");
     });
+
+    it("syncs updated endpoint and key fields to linked targets and redTeamConfig", () => {
+      const p = makeProvider({
+        id: "p-sync",
+        endpoint: "https://api.nano-gpt.com/api/v1/chat/completions",
+        apiKeyId: "kid-old",
+        apiKeyLabel: "nano...old",
+      });
+      useStore.getState().addProvider(p);
+      useStore.getState().addTarget(
+        makeTarget({
+          id: "t-linked",
+          providerConfigId: "p-sync",
+          endpoint: p.endpoint,
+          apiKeyId: "kid-old",
+          apiKeyLabel: "nano...old",
+        })
+      );
+      useStore.getState().addTarget(
+        makeTarget({
+          id: "t-unrelated",
+          endpoint: "https://unrelated.example/v1/chat/completions",
+          apiKeyId: "kid-other",
+        })
+      );
+      useStore.getState().setRedTeamConfig(
+        makeTarget({
+          id: "rt-linked",
+          providerConfigId: "p-sync",
+          endpoint: p.endpoint,
+          apiKeyId: "kid-old",
+          apiKeyLabel: "nano...old",
+        })
+      );
+
+      useStore.getState().updateProvider("p-sync", {
+        endpoint: "https://proxy.example/v1/chat/completions",
+        apiKeyId: "kid-new",
+        apiKeyLabel: "nano...new",
+      });
+
+      const linkedTarget = useStore.getState().targets.find((t) => t.id === "t-linked")!;
+      const unrelatedTarget = useStore.getState().targets.find((t) => t.id === "t-unrelated")!;
+      const rt = useStore.getState().redTeamConfig!;
+
+      expect(linkedTarget.endpoint).toBe("https://proxy.example/v1/chat/completions");
+      expect(linkedTarget.apiKeyId).toBe("kid-new");
+      expect(linkedTarget.apiKeyLabel).toBe("nano...new");
+      expect(unrelatedTarget.apiKeyId).toBe("kid-other");
+      expect(rt.endpoint).toBe("https://proxy.example/v1/chat/completions");
+      expect(rt.apiKeyId).toBe("kid-new");
+      expect(rt.apiKeyLabel).toBe("nano...new");
+    });
   });
 
   describe("targets", () => {
@@ -410,7 +463,7 @@ describe("store", () => {
     });
 
     it("cycles through views", () => {
-      const views = ["config", "attacks", "results", "reports", "chains", "session", "editor", "comparison", "adaptive", "evolve", "heatmap", "regression", "scoring"] as const;
+      const views = ["config", "attacks", "playground", "results", "reports", "chains", "session", "editor", "comparison", "adaptive", "evolve", "heatmap", "regression", "scoring"] as const;
       for (const v of views) {
         useStore.getState().setView(v);
         expect(useStore.getState().view).toBe(v);

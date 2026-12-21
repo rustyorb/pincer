@@ -20,6 +20,7 @@
 ## Table of Contents
 
 - [Features](#-features)
+- [What's New in v0.5](#-whats-new-in-v05)
 - [What's New in v0.4](#-whats-new-in-v04)
 - [What's New in v0.3](#-whats-new-in-v03)
 - [Quick Start](#-quick-start)
@@ -85,6 +86,13 @@
 
 **Local & Self-Hosted (9 — no API key required):**
 `Ollama` · `LM Studio` · `vLLM` · `llama.cpp` · `LocalAI` · `Jan` · `KoboldCpp` · `Text Gen WebUI` · `Custom OpenAI-compatible`
+
+---
+
+## :rocket: What's New in v0.5
+
+- **5 Bug Fixes:** Shared NDJSON stream parser (fixes meta-line corruption & Compare progress bars), custom/adaptive payload execution & retries, `localStorage` persistence for custom Attack Chains, untested/local targets shown in Compare & Regression with concurrency honored, and automatic provider-to-target/Red Team syncing plus session export/import of providers & Red Team config.
+- **5 New Features:** Target System Prompt / Guardrail Context, interactive multi-turn **Playground** (`POST /api/probe`) with live grading & 20 obfuscation transforms, **`Ctrl+K` Command Palette**, **Quick-Run Presets** (Smoke Test / Critical Only / OWASP Core / Full) + 1-click payload/category runs, and **Scan Local Servers** auto-discovery + **Test All Providers** in Settings.
 
 ---
 
@@ -204,6 +212,7 @@ Press `Ctrl+/` (or `⌘/` on Mac) to open the shortcuts dialog. Key bindings:
 | `Ctrl+1` through `Ctrl+0` | Navigate to views (Settings, Attacks, Results, Reports, Chains, Session, Editor, Compare, Adaptive, Heatmap) |
 | `Ctrl+Enter` | Start attack run |
 | `Ctrl+.` | Stop current run |
+| `Ctrl+K` | Open command palette |
 | `Ctrl+/` | Toggle shortcuts help dialog |
 
 Shortcuts are suppressed when typing in input fields.
@@ -235,6 +244,8 @@ Target Config ──> POST /api/attack ──> NDJSON Stream ──> Heuristic A
 | `/api/evolve` | POST | Runs multi-generation payload evolution and streams lineage exports |
 | `/api/test-connection` | POST | Validates endpoint connectivity |
 | `/api/models` | POST | Fetches available models from any cloud or local provider |
+| `/api/probe` | POST | Interactive multi-turn probe with live heuristic analysis |
+| `/api/discover-local` | GET | Probes standard local LLM ports (Ollama, LM Studio, vLLM, etc.) |
 | `/api/generate-payload` | POST | AI-powered payload generation |
 | `/api/generate-adaptive` | POST | AI-generated follow-up attacks based on weakness analysis |
 | `/api/explain` | POST | AI-powered explanation of attack results |

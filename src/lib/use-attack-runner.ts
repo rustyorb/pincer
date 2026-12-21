@@ -4,9 +4,17 @@ import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { SHORTCUT_EVENTS } from "@/lib/use-keyboard-shortcuts";
+import { readAttackStream } from "@/lib/attack-stream";
 import { getTargetKeyFields } from "@/lib/target-utils";
 import { generateId } from "@/lib/uuid";
-import type { AttackRun } from "@/lib/types";
+import type { AttackCategory, AttackPayload, AttackRun } from "@/lib/types";
+
+export interface CustomRunOptions {
+  label?: string;
+  categories?: AttackCategory[];
+  payloadIds?: string[];
+  rawPayloads?: AttackPayload[];
+}
 
 export function useAttackRunner() {
   const {
@@ -52,13 +60,25 @@ export function useAttackRunner() {
     }
   };
 
-  const runAttacks = async () => {
+  const executeRun = async (options: CustomRunOptions) => {
     if (!activeTarget) {
       toast.error("Select an active target before running attacks.");
       return;
     }
-    if (selectedCategories.length === 0) {
-      toast.error("Select at least one attack category.");
+
+    const categories =
+      options.categories && options.categories.length > 0
+        ? options.categories
+        : options.rawPayloads?.length
+          ? [...new Set(options.rawPayloads.map((p) => p.category))]
+          : selectedCategories;
+
+    if (
+      !options.payloadIds?.length &&
+      !options.rawPayloads?.length &&
+      categories.length === 0
+    ) {
+      toast.error("Select at least one attack category or payload.");
       return;
     }
 
@@ -69,8 +89,10 @@ export function useAttackRunner() {
     const run: AttackRun = {
       id: runId,
       targetId: activeTarget.id,
-      targetName: activeTarget.name,
-      categories: selectedCategories,
+      targetName: options.label
+        ? `${activeTarget.name} (${options.label})`
+        : activeTarget.name,
+      categories,
       results: [],
       startTime: Date.now(),
       status: "running",
@@ -93,58 +115,36 @@ export function useAttackRunner() {
           ...getTargetKeyFields(activeTarget),
           model: activeTarget.model,
           provider: activeTarget.provider,
-          categories: selectedCategories,
+          systemPrompt: activeTarget.systemPrompt,
+          categories: options.payloadIds?.length || options.rawPayloads?.length
+            ? undefined
+            : categories,
+          payloadIds: options.payloadIds,
+          rawPayloads: options.rawPayloads,
           concurrency,
         }),
         signal: controller.signal,
       });
 
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => null);
-        const msg = errBody?.hint || errBody?.error || `Attack run failed (HTTP ${res.status})`;
-        toast.error(msg);
-        wasCancelled = true;
-        return;
-      }
-
-      const reader = res.body?.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          if (line.trim()) {
-            try {
-              const parsed = JSON.parse(line);
-              if (
-                parsed.type === "meta" &&
-                typeof parsed.totalPayloads === "number"
-              ) {
-                setRunProgress({
-                  total: parsed.totalPayloads,
-                  completed: 0,
-                  startTime: Date.now(),
-                });
-              } else {
-                addResult(runId, parsed);
-                incrementRunProgress();
-              }
-            } catch {
-              // skip malformed lines
-            }
-          }
-        }
-      }
+      await readAttackStream(res, {
+        onMeta: (totalPayloads) => {
+          setRunProgress({
+            total: totalPayloads,
+            completed: 0,
+            startTime: Date.now(),
+          });
+        },
+        onResult: (result) => {
+          addResult(runId, result);
+          incrementRunProgress();
+        },
+      });
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         wasCancelled = true;
         toast.info("Attack run cancelled");
       } else {
+        wasCancelled = true;
         const message =
           err instanceof Error ? err.message : "Attack run failed";
         toast.error(message);
@@ -162,6 +162,11 @@ export function useAttackRunner() {
     }
   };
 
+  const runAttacks = async () => executeRun({ categories: selectedCategories });
+
+  const runCustomSelection = async (options: CustomRunOptions) =>
+    executeRun(options);
+
   runAttacksRef.current = canRun ? runAttacks : null;
   stopAttacksRef.current = isRunning ? stopAttacks : null;
 
@@ -170,6 +175,7 @@ export function useAttackRunner() {
     canRun,
     isRunning,
     runAttacks,
+    runCustomSelection,
     stopAttacks,
   };
 }

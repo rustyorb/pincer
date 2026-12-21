@@ -11,7 +11,7 @@ import type { AttackExecutionRequestBody } from "@/lib/evolve/types";
 export async function POST(request: NextRequest) {
   try {
     const body: AttackExecutionRequestBody = await request.json();
-    const { endpoint, model, provider } = body;
+    const { endpoint, model, provider, systemPrompt } = body;
     const resolvedKey = resolveKeyFromBody(body);
     const requiresKey = provider ? providerRequiresApiKey(provider) : true;
 
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
 
         await executePayloads(
           payloads,
-          { endpoint, apiKey, model, provider },
+          { endpoint, apiKey, model, provider, systemPrompt },
           concurrency,
           (result) => {
             writeLine(result);

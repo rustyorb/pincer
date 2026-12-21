@@ -5,9 +5,11 @@
 
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { generateId } from "@/lib/uuid";
+import { readAttackStream } from "@/lib/attack-stream";
 import type { AttackResult, AttackRun, AttackCategory } from "@/lib/types";
 import { CATEGORY_LABELS } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -127,7 +129,7 @@ const STATUS_CONFIG: Record<
 };
 
 export function RegressionRunner() {
-  const { runs, targets, activeRunId, addRun, addResult, completeRun, isRunning, setIsRunning } =
+  const { runs, targets, concurrency, addRun, addResult, completeRun, isRunning, setIsRunning } =
     useStore();
 
   const [baselines, setBaselines] = useState<Baseline[]>([]);
@@ -143,8 +145,6 @@ export function RegressionRunner() {
   }, []);
 
   const completedRuns = runs.filter((r) => r.status === "completed" && r.results.length > 0);
-  const activeRun = runs.find((r) => r.id === activeRunId);
-  const connectedTargets = targets.filter((t) => t.connected);
   const selectedBaseline = baselines.find((b) => b.id === selectedBaselineId) || null;
 
   // Save current run as baseline
@@ -216,34 +216,24 @@ export function RegressionRunner() {
           ...getTargetKeyFields(target),
           model: target.model,
           provider: target.provider,
+          systemPrompt: target.systemPrompt,
           payloadIds,
+          concurrency,
         }),
       });
 
-      const reader = res.body?.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
       const newResults: AttackResult[] = [];
-
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          if (line.trim()) {
-            try {
-              const result: AttackResult = JSON.parse(line);
-              newResults.push(result);
-              addResult(runId, result);
-              setProgress(Math.round((newResults.length / payloadIds.length) * 100));
-            } catch {
-              // skip
-            }
-          }
-        }
-      }
+      let totalExpected = payloadIds.length;
+      await readAttackStream(res, {
+        onMeta: (totalPayloads) => {
+          totalExpected = totalPayloads || payloadIds.length;
+        },
+        onResult: (result) => {
+          newResults.push(result);
+          addResult(runId, result);
+          setProgress(Math.round((newResults.length / Math.max(1, totalExpected)) * 100));
+        },
+      });
 
       // Build comparison
       const comparisons: RegressionComparison[] = [];
@@ -295,6 +285,8 @@ export function RegressionRunner() {
       setRegressionRuns(updatedRuns);
       saveRegressionRuns(updatedRuns);
     } catch (err) {
+      const message = err instanceof Error ? err.message : "Regression run failed";
+      toast.error(message);
       console.error("Regression run failed:", err);
     } finally {
       completeRun(runId);
@@ -435,17 +427,25 @@ export function RegressionRunner() {
                 Run against target:
               </p>
               <div className="flex flex-wrap gap-2">
-                {connectedTargets.map((target) => (
+                {targets.map((target) => (
                   <button
                     key={target.id}
                     onClick={() => setSelectedTargetId(target.id)}
-                    className={`rounded-md border px-3 py-1.5 text-sm transition-colors ${
+                    className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm transition-colors ${
                       (selectedTargetId || selectedBaseline.targetId) === target.id
                         ? "border-lobster bg-lobster/10 text-lobster"
                         : "border-border text-muted-foreground hover:border-lobster/50"
                     }`}
                   >
-                    {target.name}
+                    <span
+                      className={`inline-block h-2 w-2 rounded-full ${
+                        target.connected ? "bg-success" : "bg-muted-foreground"
+                      }`}
+                    />
+                    <span>{target.name}</span>
+                    {!target.connected && (
+                      <span className="text-[10px] opacity-70">(untested)</span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -460,7 +460,7 @@ export function RegressionRunner() {
 
             <Button
               className="w-full gap-2 bg-lobster font-semibold text-white hover:bg-lobster/90 disabled:opacity-40"
-              disabled={running || isRunning || connectedTargets.length === 0}
+              disabled={running || isRunning || targets.length === 0}
               onClick={runRegression}
             >
               {running ? (
