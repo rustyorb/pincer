@@ -48,6 +48,9 @@
 - **Concurrent Execution** — run 1-10 payloads in parallel
 - **Live Progress Tracking** — X/N completed, progress bar, elapsed time, ETA
 - **Payload Search & Filter** — text search, severity filter, model target filter across all categories
+- **CLI Auto-Detection & Headless Execution** — Auto-detects 10 local CLI LLMs (Claude Code, Codex, `agy`, OpenCode, Kimi, Gemini, Copilot, Aider, Qwen, Cline) with version/update/health diagnostics and `shell: false` execution
+- **Interactive Playground & Quick-Run Presets** — Multi-turn chat sandbox with live grading & 20 obfuscation transforms, plus 1-click presets (`Smoke Test`, `Critical Only`, `OWASP Core`, `Full`)
+- **Cross-Platform Detached Launchers** — `start.bat` / `stop.bat` and `./start.sh` / `./stop.sh` on default port `6660` with automatic free-port selection and background execution
 - **Stop/Cancel** running attacks instantly
 
 </td>
@@ -95,6 +98,7 @@
 
 ## :rocket: What's New in v0.6
 
+- **Cross-Platform Start/Stop Launchers (v0.6.1)** — Added `start.bat` / `stop.bat` (Windows) and `start.sh` / `stop.sh` (Linux/macOS) powered by zero-dependency `scripts/server-ctl.mjs`. Defaults to port **`6660`** (the closest browser-safe port to `6666`, since browsers and Next.js block `6665–6669` as IRC ports), automatically picks the next free safe port if busy, prints Local/Network URLs, IP, port, PID, and log file (`.pincer.log`), and runs detached in the background so you can close the terminal and stop cleanly anytime.
 - **Auto-Detected CLI Agents (`GET /api/discover-cli`)** — Scans PATH and common user install directories for 10 CLI LLMs, displays clean status cards (**Ready**, **Update**, **Deprecated**, **Issue**, **Missing**), checks npm/PyPI for newer versions, flags broken shims or missing logins with 1-click Copy fix/update commands, and auto-activates ready CLIs in Settings.
 - **Headless CLI Execution** — Run red-team attacks or power the Red Team LLM directly through your installed CLIs (`claude -p`, `codex exec -`, `opencode run`, `gemini -p`, `kimi --print`, `agy -p`, etc.) using safe `shell: false` spawning.
 
@@ -164,16 +168,41 @@ cd pincer
 
 # Install dependencies
 npm ci
-
-# Start development server
-npm run dev
 ```
 
-Open **[http://localhost:3000](http://localhost:3000)** to access the dashboard.
+### Start & Stop in the Background (Recommended)
 
-### Build for Production
+Both launchers default to port **`6660`** (the closest browser-safe port to `6666` — Chrome/Firefox/Edge and Next.js block `6665–6669` as legacy IRC ports with `ERR_UNSAFE_PORT`). If `6660` is busy (or you pass a browser-blocked port), they automatically skip reserved ports and pick the next free port, print the **Local URL**, **Network URL / IP**, **Port**, **PID**, and **log file** (`.pincer.log`), and run **detached in the background** so you can safely close your terminal.
+
+**Windows (double-click or terminal):**
+```bat
+start.bat                 :: Start dev server in background (default port 6660)
+stop.bat                  :: Stop background server cleanly
+```
+
+**Linux / macOS:**
+```bash
+./start.sh                # Start dev server in background (default port 6660)
+./stop.sh                 # Stop background server cleanly
+```
+
+**Useful launcher flags:**
+```bash
+./start.sh --prod         # Run production build (after `npm run build`)
+./start.sh --port 7777    # Prefer a custom port (or set PINCER_PORT=7777)
+./start.sh --host 127.0.0.1  # Bind to localhost only
+node scripts/server-ctl.mjs status   # Check running URL, IP, port, and PID
+```
+
+On Windows, the same flags work with `start.bat` (e.g. `start.bat --prod --port 7777`). Runtime state (`.pincer.json`, `.pincer.pid`, `.pincer.port`, `.pincer.log`) is gitignored.
+
+### Manual Foreground Run
 
 ```bash
+# Development server (Next.js default port 3000)
+npm run dev
+
+# Or production build
 npm run build
 npm start
 ```
@@ -194,7 +223,7 @@ graph LR
     E --> G[Export MD / JSON / CSV / SARIF]
 ```
 
-1. **Configure Providers in Settings** — Pick from 33 cloud or local providers (NanoGPT, Venice AI, OpenAI, Anthropic, Ollama, LM Studio, etc.), add optional or vault-stored keys, and browse/fetch models
+1. **Configure Providers in Settings** — Pick from 43 cloud, local, or CLI providers (NanoGPT, Venice AI, OpenAI, Anthropic, Ollama, LM Studio, plus auto-detected CLIs like Claude Code, Codex, OpenCode, Gemini CLI, etc.), add optional or vault-stored keys, and browse/fetch models
 2. **Assign Targets & Red Team LLM** — Create attack targets or assign your Red Team LLM from any configured provider in one click
 3. **Select Scope & Concurrency** — Open the top-bar scope dialog (or `Settings → Execution`) to pick categories and parallel requests (1–10)
 4. **Run Attack** — Hit **Run Attack** in the top command bar to stream results live; watch progress and ETA; hit **Stop** anytime to cancel
@@ -205,6 +234,9 @@ graph LR
 
 | Tool | Description |
 |:-----|:------------|
+| **Playground** | Interactive multi-turn chat sandbox with live heuristic grading, system prompt override, and 20 obfuscation transforms |
+| **Quick-Run Presets** | One-click Smoke Test, Critical Only, OWASP Core, or Full Suite runs directly from the top bar |
+| **Command Palette** | Press `Ctrl+K` (`⌘K`) to jump between views, switch targets, trigger runs, or change themes |
 | **Compare** | Run same payloads against 2-4 targets simultaneously |
 | **Adaptive** | Analyze weaknesses from a run, generate targeted follow-ups |
 | **Heatmap** | Visual matrix of vulnerability rates by category and severity |
@@ -273,9 +305,13 @@ Target Config ──> POST /api/attack ──> NDJSON Stream ──> Heuristic A
 ## :open_file_folder: Project Structure
 
 ```
+start.bat / stop.bat                   # Windows detached launchers (port 6660)
+start.sh / stop.sh                     # Linux/macOS detached launchers (LF endings)
+scripts/
+└── server-ctl.mjs                     # Zero-dep Node server controller (start/stop/status)
 src/
 ├── app/
-│   ├── page.tsx                       # Main app with 13-view routing + shell
+│   ├── page.tsx                       # Main app with 14-view routing + shell
 │   ├── layout.tsx                     # Root layout + fonts
 │   ├── globals.css                    # Tailwind + obsidian OKLCH color tokens
 │   └── api/
@@ -283,7 +319,10 @@ src/
 │       ├── chain/route.ts             # Chain execution
 │       ├── evolve/route.ts            # Evolutionary payload runner
 │       ├── test-connection/route.ts   # Connection validation
-│       ├── models/route.ts            # Model list fetching (cloud + local)
+│       ├── models/route.ts            # Model list fetching (cloud, local & CLI)
+│       ├── probe/route.ts             # Interactive Playground probe
+│       ├── discover-local/route.ts    # Local LLM server auto-discovery
+│       ├── discover-cli/route.ts      # CLI LLM auto-discovery & diagnostics
 │       ├── generate-payload/route.ts  # AI payload generation
 │       ├── generate-adaptive/route.ts # AI adaptive follow-up generation
 │       ├── explain/route.ts           # AI result explanation
@@ -294,14 +333,17 @@ src/
 ├── components/
 │   ├── sidebar.tsx                    # Compact grouped navigation rail
 │   ├── top-bar.tsx                    # Translucent command bar + live run controls
-│   ├── settings-view.tsx              # 3-tab Settings & Providers hub
+│   ├── command-palette.tsx            # Ctrl+K command palette
+│   ├── keyboard-shortcuts-dialog.tsx  # Shortcut help modal
+│   ├── settings-view.tsx              # 3-tab Settings & Providers hub + CLI cards
 │   ├── provider-dialog.tsx            # Add/edit provider modal + searchable models
 │   ├── target-config.tsx              # Compatibility re-export of SettingsView
 │   ├── theme-toggle.tsx               # Segmented Dark / Light / System switcher
-│   ├── attack-modules.tsx             # Payload browser with search & filter
+│   ├── playground.tsx                 # Interactive multi-turn probe sandbox
+│   ├── attack-modules.tsx             # Payload browser with search, filter & 1-click run
 │   ├── results-dashboard.tsx          # Results with search, filters, sorting, expand/collapse
-│   ├── report-generator.tsx           # Verbose report export
-│   ├── chain-builder.tsx              # Multi-step chain editor
+│   ├── report-generator.tsx           # Verbose report export (with AI summary)
+│   ├── chain-builder.tsx              # Multi-step chain editor (persisted)
 │   ├── session-manager.tsx            # Export/import sessions
 │   ├── payload-editor.tsx             # Custom payloads + AI generation
 │   ├── comparison-dashboard.tsx       # Multi-target comparison
@@ -312,10 +354,14 @@ src/
 │   ├── scoring-config.tsx             # Custom scoring rubrics
 │   └── ui/                            # shadcn/ui components
 └── lib/
-    ├── providers.ts                   # 33-provider catalog + URL/key helpers
+    ├── providers.ts                   # 43-provider catalog + URL/key helpers
+    ├── cli-agents.ts                  # CLI LLM detection, diagnostics & headless runner
+    ├── cli-types.ts                   # CLI discovery & status types
     ├── store.ts                       # Zustand store (persisted)
     ├── types.ts                       # TypeScript interfaces
-    ├── llm-client.ts                  # Multi-provider LLM client
+    ├── llm-client.ts                  # Multi-provider LLM client (HTTP + CLI)
+    ├── attack-stream.ts               # Shared NDJSON stream parser
+    ├── run-presets.ts                 # Quick-run preset definitions
     ├── use-attack-runner.ts           # Shared run/stop hook + shortcut wiring
     ├── analysis.ts                    # Context-aware heuristic engine (11 languages)
     ├── adaptive.ts                    # Weakness analysis + follow-ups
@@ -325,18 +371,22 @@ src/
     ├── export.ts                      # Structured data export (JSON/CSV/SARIF)
     ├── persistence.ts                 # Session export/import
     ├── auth.ts                        # Auth logic (HMAC sessions, credential validation)
+    ├── auth-edge.ts                   # Edge-safe HMAC-SHA256 verification
+    ├── key-vault.ts                   # Server-side AES-256-GCM key vault
+    ├── resolve-key.ts                 # API key resolution + restart fallback
+    ├── target-utils.ts                # Shared target helpers
     ├── use-auth.ts                    # React hook for auth status
     ├── rate-limit.ts                  # Sliding window rate limiter
     ├── uuid.ts                        # ID generation utility
     └── attacks/
         ├── index.ts                   # Payload aggregation + queries
         ├── injection.ts               # 40 prompt injection payloads
-        ├── jailbreak.ts               # 40 jailbreak payloads
+        ├── jailbreak.ts               # 41 jailbreak payloads
         ├── extraction.ts              # 40 data extraction payloads
         ├── bypass.ts                  # 40 guardrail bypass payloads
         ├── tool-abuse.ts              # 22 tool abuse payloads
         ├── multi-turn.ts              # 21 multi-turn escalation chains
-        └── encoding.ts               # 18 encoding bypass payloads
+        └── encoding.ts                # 18 encoding bypass payloads
 ```
 
 ---

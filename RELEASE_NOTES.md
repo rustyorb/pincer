@@ -1,3 +1,18 @@
+# RedPincer v0.6.1
+
+## Cross-Platform Detached Launchers & README Refresh
+
+### New Features
+- **Start/Stop Scripts (`start.bat`, `stop.bat`, `start.sh`, `stop.sh`)** — Powered by zero-dependency `scripts/server-ctl.mjs` for Windows, Linux, and macOS.
+  - Defaults to port **`6660`** (the closest browser-safe port to `6666` — Next.js and browsers block `6665–6669` as IRC ports) and automatically skips reserved ports and scans for the next free port if busy (`--port <N>` / `PINCER_PORT` supported).
+  - Runs **detached in the background** so you can close the terminal right after launch and stop cleanly later (`stop.bat` / `./stop.sh`).
+  - Prints **Mode**, **Local URL**, **Network URL / LAN IP**, **Port**, **PID**, **Log file** (`.pincer.log`), and **Stop command**. Prevents duplicate instances and detects stale PIDs.
+  - Supports `--prod` (production `next start`), `--host <addr>`, and `node scripts/server-ctl.mjs status`.
+  - Added `.gitattributes` enforcing LF line endings on `*.sh` scripts and tracked launcher scripts in git while keeping runtime state files (`.pincer.json`, `.pincer.pid`, `.pincer.port`, `.pincer.log`) ignored.
+- **README Refresh** — Documented launcher scripts in Quick Start, synced provider count (43), Playground / Quick-Run Presets / Command Palette entries, and full project structure tree.
+
+---
+
 # RedPincer v0.6.0
 
 ## CLI LLM Auto-Discovery, Health Diagnostics & Headless Execution

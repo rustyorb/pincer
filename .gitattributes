@@ -1,0 +1,2 @@
+# Keep shell scripts with LF line endings so Linux/macOS never hit \r shebang errors
+*.sh text eol=lf
