@@ -49,14 +49,11 @@ PHASE2.md
 # claude code
 .claude/
 
-# Start/stop scripts (local dev)
-start.sh
-stop.sh
-start.bat
-stop.bat
+# Local launcher scripts (Windows PowerShell only) & runtime state
 start.ps1
 stop.ps1
 .server.pid
+.pincer.json
 .pincer.pid
 .pincer.port
 .pincer.log
