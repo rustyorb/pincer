@@ -87,7 +87,13 @@ async function sendOpenAICompatibleRequest(
     }
 
     const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content ?? "";
+    const msg = data?.choices?.[0]?.message;
+    const content =
+      typeof msg?.content === "string" && msg.content.length > 0
+        ? msg.content
+        : typeof msg?.reasoning_content === "string"
+          ? msg.reasoning_content
+          : "";
 
     return { content, durationMs };
   } finally {

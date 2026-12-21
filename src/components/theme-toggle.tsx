@@ -2,29 +2,51 @@
 
 import { useTheme } from "@/components/theme-provider";
 import { Sun, Moon, Monitor } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-export function ThemeToggle() {
+const OPTIONS: Array<{
+  value: "dark" | "light" | "system";
+  label: string;
+  icon: typeof Moon;
+}> = [
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "system", label: "System", icon: Monitor },
+];
+
+export function ThemeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme();
 
-  const cycle = () => {
-    const order: Array<"dark" | "light" | "system"> = ["dark", "light", "system"];
-    const idx = order.indexOf(theme);
-    setTheme(order[(idx + 1) % order.length]);
-  };
-
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={cycle}
-      className="flex items-center gap-2 text-muted-foreground hover:text-foreground w-full justify-start"
-      title={`Theme: ${theme} — click to cycle`}
+    <div
+      className={cn(
+        "grid grid-cols-3 gap-0.5 rounded-lg border border-border bg-muted/50 p-0.5",
+        className
+      )}
+      role="group"
+      aria-label="Theme switcher"
     >
-      {theme === "dark" && <Moon className="h-3.5 w-3.5" />}
-      {theme === "light" && <Sun className="h-3.5 w-3.5" />}
-      {theme === "system" && <Monitor className="h-3.5 w-3.5" />}
-      <span className="text-sm capitalize">{theme} Mode</span>
-    </Button>
+      {OPTIONS.map(({ value, label, icon: Icon }) => {
+        const active = theme === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setTheme(value)}
+            title={`${label} theme`}
+            aria-pressed={active}
+            className={cn(
+              "flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition-all",
+              active
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Icon className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{label}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

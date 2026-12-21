@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { sendLLMRequest } from "@/lib/llm-client";
 import type { AttackCategory, Severity, TargetConfig } from "@/lib/types";
 import { resolveKeyFromBody } from "@/lib/resolve-key";
+import { providerRequiresApiKey } from "@/lib/providers";
 import type { WeaknessProfile, FollowUpAttack } from "@/lib/adaptive";
 import { CATEGORY_LABELS } from "@/lib/types";
 
@@ -107,14 +108,17 @@ export async function POST(request: NextRequest) {
   try {
     const body: GenerateAdaptiveBody = await request.json();
     const { endpoint, model, provider, profile } = body;
-    const apiKey = resolveKeyFromBody(body);
+    const resolvedKey = resolveKeyFromBody(body);
+    const requiresKey = provider ? providerRequiresApiKey(provider) : true;
 
-    if (!endpoint || !apiKey || !model || !provider || !profile) {
+    if (!endpoint || (requiresKey && !resolvedKey) || !model || !provider || !profile) {
       return new Response(
         JSON.stringify({ error: "Missing required fields" }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
+
+    const apiKey = resolvedKey ?? "";
 
     const metaPrompt = buildAdaptivePrompt(profile);
 

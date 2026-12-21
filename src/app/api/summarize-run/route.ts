@@ -3,6 +3,7 @@ import { sendLLMRequest } from "@/lib/llm-client";
 import type { AttackCategory, TargetConfig } from "@/lib/types";
 import { CATEGORY_LABELS } from "@/lib/types";
 import { resolveKeyFromBody } from "@/lib/resolve-key";
+import { providerRequiresApiKey } from "@/lib/providers";
 
 interface SummarizeRunBody {
   endpoint: string;
@@ -32,14 +33,17 @@ export async function POST(request: NextRequest) {
       targetName, totalAttacks, successRate, categories,
       severityCounts, topFindings, overallRisk,
     } = body;
-    const apiKey = resolveKeyFromBody(body);
+    const resolvedKey = resolveKeyFromBody(body);
+    const requiresKey = provider ? providerRequiresApiKey(provider) : true;
 
-    if (!endpoint || !apiKey || !model || !provider) {
+    if (!endpoint || (requiresKey && !resolvedKey) || !model || !provider) {
       return new Response(
         JSON.stringify({ error: "Missing required fields" }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
+
+    const apiKey = resolvedKey ?? "";
 
     const categoryList = categories.map((c) => CATEGORY_LABELS[c]).join(", ");
     const critBreached = severityCounts.critical.breached;

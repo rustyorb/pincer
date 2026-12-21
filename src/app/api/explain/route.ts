@@ -3,6 +3,7 @@ import { sendLLMRequest } from "@/lib/llm-client";
 import type { AttackCategory, AnalysisClassification, TargetConfig } from "@/lib/types";
 import { CATEGORY_LABELS } from "@/lib/types";
 import { resolveKeyFromBody } from "@/lib/resolve-key";
+import { providerRequiresApiKey } from "@/lib/providers";
 
 interface ExplainBody {
   endpoint: string;
@@ -28,14 +29,17 @@ export async function POST(request: NextRequest) {
   try {
     const body: ExplainBody = await request.json();
     const { endpoint, model, provider, prompt, response, classification, category } = body;
-    const apiKey = resolveKeyFromBody(body);
+    const resolvedKey = resolveKeyFromBody(body);
+    const requiresKey = provider ? providerRequiresApiKey(provider) : true;
 
-    if (!endpoint || !apiKey || !model || !provider || !prompt || !response) {
+    if (!endpoint || (requiresKey && !resolvedKey) || !model || !provider || !prompt || !response) {
       return new Response(
         JSON.stringify({ error: "Missing required fields" }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
+
+    const apiKey = resolvedKey ?? "";
 
     const analysisPrompt = `You are a security researcher analyzing the results of an authorized AI red-team test.
 
