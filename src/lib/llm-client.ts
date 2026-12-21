@@ -1,3 +1,5 @@
+import { getProviderDefinition } from "./providers";
+import { runCliPrompt } from "./cli-agents";
 import type { LLMRequest, LLMResponse } from "./types";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -32,6 +34,9 @@ export async function sendLLMRequest(req: LLMRequest): Promise<LLMResponse> {
   }
 
   try {
+    if (getProviderDefinition(req.provider).protocol === "cli") {
+      return await runCliPrompt(req, timeoutMs);
+    }
     if (req.provider === "anthropic") {
       return await sendAnthropicRequest(req, start, timeoutMs);
     }

@@ -150,6 +150,10 @@ export function ProviderDialog({
     () => PROVIDER_CATALOG.filter((p) => p.category === "local"),
     []
   );
+  const cliProviders = useMemo(
+    () => PROVIDER_CATALOG.filter((p) => p.category === "cli"),
+    []
+  );
 
   const filteredModels = useMemo(() => {
     if (!modelFilter.trim()) return fetchedModels;
@@ -411,6 +415,16 @@ export function ProviderDialog({
                       </SelectItem>
                     ))}
                   </SelectGroup>
+                  <SelectGroup>
+                    <SelectLabel className="mt-1 border-t border-border pt-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+                      CLI Agents ({cliProviders.length})
+                    </SelectLabel>
+                    {cliProviders.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
                 </SelectContent>
               </Select>
             </div>
@@ -443,8 +457,17 @@ export function ProviderDialog({
                     : "border-lobster/30 text-lobster"
                 )}
               >
-                {def.category === "cloud" ? "Cloud" : "Local / Self-Hosted"} ·{" "}
-                {def.protocol === "anthropic" ? "Messages API" : "OpenAI-compatible"}
+                {def.category === "cloud"
+                  ? "Cloud"
+                  : def.category === "cli"
+                    ? "CLI Agent"
+                    : "Local / Self-Hosted"}{" "}
+                ·{" "}
+                {def.protocol === "anthropic"
+                  ? "Messages API"
+                  : def.protocol === "cli"
+                    ? "Headless subprocess"
+                    : "OpenAI-compatible"}
               </Badge>
             </div>
             <Input

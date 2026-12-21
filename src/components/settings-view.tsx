@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { generateId } from "@/lib/uuid";
 import { useStore, type SettingsTab } from "@/lib/store";
@@ -10,6 +10,7 @@ import {
   providerRequiresApiKey,
   type ProviderId,
 } from "@/lib/providers";
+import type { CliAgentProbeResult } from "@/lib/cli-types";
 import { formatBytes, getStorageSizeBytes } from "@/lib/persistence";
 import { getTargetKeyFields } from "@/lib/target-utils";
 import type { AttackCategory, ProviderConfig, TargetConfig } from "@/lib/types";
@@ -52,9 +53,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  AlertTriangle,
   Brain,
   CheckCircle,
   Cloud,
+  Copy,
   Database,
   HardDrive,
   Loader2,
@@ -63,11 +66,13 @@ import {
   Pencil,
   Plus,
   Radar,
+  RefreshCw,
   Search,
   Server,
   Shield,
   SlidersHorizontal,
   Target,
+  Terminal,
   Trash2,
   Wifi,
   Zap,
@@ -84,7 +89,7 @@ const ALL_CATEGORIES: AttackCategory[] = [
   "encoding",
 ];
 
-type DirectoryFilter = "all" | "cloud" | "local";
+type DirectoryFilter = "all" | "cloud" | "local" | "cli";
 
 export function SettingsView() {
   const {
@@ -92,6 +97,8 @@ export function SettingsView() {
     addProvider,
     updateProvider,
     removeProvider,
+    dismissCliProvider,
+    restoreCliProvider,
     targets,
     activeTargetId,
     addTarget,
@@ -139,6 +146,12 @@ export function SettingsView() {
     }>
   >([]);
 
+  // CLI agent discovery state
+  const [scanningCli, setScanningCli] = useState(false);
+  const [cliAgents, setCliAgents] = useState<CliAgentProbeResult[]>([]);
+  const [showNotInstalledCli, setShowNotInstalledCli] = useState(false);
+  const didAutoScanCliRef = useRef(false);
+
   // Target creation from provider
   const [targetProviderId, setTargetProviderId] = useState<string>("");
   const [targetName, setTargetName] = useState("");
@@ -160,6 +173,114 @@ export function SettingsView() {
   const localCount = useMemo(
     () => providers.filter((p) => getProviderDefinition(p.provider).category === "local").length,
     [providers]
+  );
+  const cliCount = useMemo(
+    () => providers.filter((p) => getProviderDefinition(p.provider).category === "cli").length,
+    [providers]
+  );
+
+  const scanCliAgents = useCallback(async (opts?: { refresh?: boolean; silent?: boolean }) => {
+    setScanningCli(true);
+    try {
+      const url = opts?.refresh ? "/api/discover-cli?refresh=1" : "/api/discover-cli";
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Scan failed (HTTP ${res.status})`);
+      const data = await res.json();
+      const agents: CliAgentProbeResult[] = Array.isArray(data?.agents) ? data.agents : [];
+      setCliAgents(agents);
+
+      // Auto-activate ready (and non-deprecated update_available) CLIs not yet configured or dismissed
+      const storeState = useStore.getState();
+      const existingProviderIds = new Set(storeState.providers.map((p) => p.provider));
+      const dismissedSet = new Set(storeState.dismissedCliProviders);
+      const newlyActivated: string[] = [];
+
+      for (const agent of agents) {
+        const autoEligible =
+          agent.installed &&
+          !agent.deprecated &&
+          (agent.status === "ready" || agent.status === "update_available");
+        if (!autoEligible) continue;
+        if (existingProviderIds.has(agent.providerId)) continue;
+        if (dismissedSet.has(agent.providerId)) continue;
+
+        const def = getProviderDefinition(agent.providerId);
+        const newProvider: ProviderConfig = {
+          id: generateId(),
+          name: `${agent.name} (CLI)`,
+          provider: agent.providerId,
+          endpoint: def.endpoint,
+          defaultModel: agent.defaultModel,
+          models: agent.suggestedModels,
+          connected: true,
+          enabled: true,
+        };
+        storeState.addProvider(newProvider);
+        existingProviderIds.add(agent.providerId);
+        newlyActivated.push(agent.name);
+      }
+
+      if (newlyActivated.length > 0) {
+        toast.success(
+          `Auto-activated ${newlyActivated.length} CLI agent${newlyActivated.length === 1 ? "" : "s"}: ${newlyActivated.join(", ")}`
+        );
+      } else if (!opts?.silent) {
+        const installedCount = agents.filter((a) => a.installed).length;
+        toast.info(`CLI scan complete: ${installedCount} installed`);
+      }
+    } catch {
+      if (!opts?.silent) {
+        toast.error("Failed to scan local CLI agents.");
+      }
+    } finally {
+      setScanningCli(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (didAutoScanCliRef.current) return;
+    didAutoScanCliRef.current = true;
+    void scanCliAgents({ silent: true });
+  }, [scanCliAgents]);
+
+  const activateCliAgent = (agent: CliAgentProbeResult) => {
+    restoreCliProvider(agent.providerId);
+    const existing = providers.find((p) => p.provider === agent.providerId);
+    if (existing) {
+      toast.info(`${agent.name} is already active in Configured Connections.`);
+      return;
+    }
+    const def = getProviderDefinition(agent.providerId);
+    const newProvider: ProviderConfig = {
+      id: generateId(),
+      name: `${agent.name} (CLI)`,
+      provider: agent.providerId,
+      endpoint: def.endpoint,
+      defaultModel: agent.defaultModel,
+      models: agent.suggestedModels,
+      connected: agent.status === "ready" || agent.status === "update_available",
+      enabled: true,
+    };
+    addProvider(newProvider);
+    toast.success(`Activated ${agent.name} (CLI)`);
+  };
+
+  const copyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`Copied ${label}`);
+    } catch {
+      toast.error("Failed to copy to clipboard");
+    }
+  };
+
+  const detectedCliAgents = useMemo(
+    () => cliAgents.filter((a) => a.installed || a.status === "issue"),
+    [cliAgents]
+  );
+  const notInstalledCliAgents = useMemo(
+    () => cliAgents.filter((a) => !a.installed && a.status !== "issue"),
+    [cliAgents]
   );
 
   const filteredDirectory = useMemo(() => {
@@ -493,6 +614,20 @@ export function SettingsView() {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => void scanCliAgents({ refresh: true })}
+            disabled={scanningCli}
+            className="gap-1.5"
+          >
+            {scanningCli ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Terminal className="h-3.5 w-3.5 text-success" />
+            )}
+            Scan CLI Agents
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={scanLocalServers}
             disabled={scanningLocal}
             className="gap-1.5"
@@ -548,7 +683,7 @@ export function SettingsView() {
         {/* ─── TAB 1: AI PROVIDERS ─────────────────────────────────────────── */}
         <TabsContent value="providers" className="space-y-6">
           {/* Stats & Security strip */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <Card className="border-border bg-card/70 py-3">
               <CardContent className="flex items-center justify-between px-4 py-0">
                 <div>
@@ -589,15 +724,271 @@ export function SettingsView() {
               </CardContent>
             </Card>
             <Card className="border-border bg-card/70 py-3">
+              <CardContent className="flex items-center justify-between px-4 py-0">
+                <div>
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    CLI
+                  </p>
+                  <p className="font-mono text-2xl font-bold text-foreground">
+                    {cliCount}
+                  </p>
+                </div>
+                <Terminal className="h-5 w-5 text-success/80" />
+              </CardContent>
+            </Card>
+            <Card className="col-span-2 border-border bg-card/70 py-3 lg:col-span-1">
               <CardContent className="flex items-center gap-2.5 px-4 py-0">
                 <Lock className="h-4 w-4 shrink-0 text-success" />
                 <p className="text-[11px] leading-snug text-muted-foreground">
-                  API keys are encrypted in server memory via{" "}
+                  Keys encrypted via{" "}
                   <span className="font-mono text-foreground">AES-256-GCM</span>.
                 </p>
               </CardContent>
             </Card>
           </div>
+
+          {/* CLI Agents on This Machine */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Terminal className="h-4 w-4 text-success" />
+                <h3 className="text-sm font-semibold text-foreground">
+                  CLI Agents on This Machine
+                </h3>
+                {cliAgents.length > 0 && (
+                  <Badge variant="secondary" className="font-mono text-[10px]">
+                    {cliAgents.filter((a) => a.installed).length} installed
+                  </Badge>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {notInstalledCliAgents.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowNotInstalledCli((s) => !s)}
+                    className="h-7 px-2 text-xs text-muted-foreground"
+                  >
+                    {showNotInstalledCli
+                      ? "Hide not installed"
+                      : `Show ${notInstalledCliAgents.length} not installed`}
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void scanCliAgents({ refresh: true })}
+                  disabled={scanningCli}
+                  className="h-7 gap-1.5 px-2.5 text-xs"
+                >
+                  {scanningCli ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3 w-3" />
+                  )}
+                  Rescan
+                </Button>
+              </div>
+            </div>
+
+            {scanningCli && cliAgents.length === 0 ? (
+              <Card className="border-border bg-card/50">
+                <CardContent className="flex items-center gap-2.5 py-6 text-xs text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin text-success" />
+                  Scanning installed CLI LLM tools and checking latest versions…
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                {[
+                  ...detectedCliAgents,
+                  ...(showNotInstalledCli ? notInstalledCliAgents : []),
+                ].map((agent) => {
+                  const configured = providers.find(
+                    (p) => p.provider === agent.providerId
+                  );
+                  const cmdToCopy =
+                    agent.status === "not_installed"
+                      ? agent.installCommand
+                      : agent.updateCommand || agent.fixHint || agent.installCommand;
+
+                  return (
+                    <Card
+                      key={agent.providerId}
+                      className={cn(
+                        "flex flex-col border-border bg-card/80 transition-colors",
+                        agent.status === "ready" && "border-success/25",
+                        agent.status === "update_available" && "border-warning/35",
+                        agent.status === "issue" && "border-lobster/35"
+                      )}
+                    >
+                      <CardHeader className="pb-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={cn(
+                                  "inline-block h-2 w-2 shrink-0 rounded-full",
+                                  agent.status === "ready" && "bg-success",
+                                  agent.status === "update_available" && "bg-warning",
+                                  agent.status === "issue" && "bg-lobster",
+                                  agent.status === "not_installed" && "bg-muted-foreground/50"
+                                )}
+                              />
+                              <CardTitle className="truncate text-sm font-semibold">
+                                {agent.name}
+                              </CardTitle>
+                            </div>
+                            <CardDescription className="mt-1 truncate font-mono text-[10px]">
+                              {agent.installedVersion
+                                ? `v${agent.installedVersion}${
+                                    agent.latestVersion && agent.updateAvailable
+                                      ? ` → v${agent.latestVersion}`
+                                      : ""
+                                  }`
+                                : agent.installed
+                                  ? "Installed"
+                                  : "Not installed"}
+                            </CardDescription>
+                          </div>
+
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "shrink-0 text-[10px]",
+                              agent.status === "ready" &&
+                                "border-success/30 bg-success/10 text-success",
+                              agent.status === "update_available" &&
+                                "border-warning/30 bg-warning/10 text-warning",
+                              agent.status === "issue" &&
+                                "border-lobster/30 bg-lobster/10 text-lobster",
+                              agent.status === "not_installed" &&
+                                "border-border text-muted-foreground"
+                            )}
+                          >
+                            {agent.status === "ready"
+                              ? "Ready"
+                              : agent.status === "update_available"
+                                ? agent.deprecated
+                                  ? "Deprecated"
+                                  : "Update"
+                                : agent.status === "issue"
+                                  ? "Issue"
+                                  : "Missing"}
+                          </Badge>
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="flex flex-1 flex-col justify-between gap-2.5 pt-0">
+                        <div className="space-y-1.5">
+                          {agent.binaryPath && (
+                            <p
+                              className="truncate font-mono text-[10px] text-muted-foreground"
+                              title={agent.binaryPath}
+                            >
+                              {agent.binaryPath}
+                            </p>
+                          )}
+
+                          {(agent.issueMessage || agent.updateAvailable) && (
+                            <div
+                              className={cn(
+                                "rounded-md border px-2.5 py-2 text-[11px]",
+                                agent.status === "issue" || agent.deprecated
+                                  ? "border-lobster/30 bg-lobster/5 text-foreground"
+                                  : "border-warning/30 bg-warning/5 text-foreground"
+                              )}
+                            >
+                              <div className="flex items-start gap-1.5">
+                                <AlertTriangle
+                                  className={cn(
+                                    "mt-0.5 h-3.5 w-3.5 shrink-0",
+                                    agent.status === "issue" || agent.deprecated
+                                      ? "text-lobster"
+                                      : "text-warning"
+                                  )}
+                                />
+                                <p className="leading-snug">
+                                  {agent.issueMessage ||
+                                    `New version available (v${agent.latestVersion}).`}
+                                </p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          {agent.installed && !configured && (
+                            <Button
+                              size="sm"
+                              onClick={() => activateCliAgent(agent)}
+                              className="h-7 gap-1 bg-redpincer px-2.5 text-[11px] text-redpincer-foreground hover:bg-redpincer/90"
+                            >
+                              <Plus className="h-3 w-3" />
+                              Activate
+                            </Button>
+                          )}
+                          {configured && (
+                            <>
+                              <Badge
+                                variant="secondary"
+                                className="h-7 bg-success/10 px-2 text-[10px] text-success"
+                              >
+                                Active
+                              </Badge>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => assignProviderAsTarget(configured)}
+                                className="h-7 gap-1 px-2 text-[11px]"
+                              >
+                                <Target className="h-3 w-3" />
+                                Target
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => assignProviderAsRedTeam(configured)}
+                                className="h-7 gap-1 px-2 text-[11px] text-lobster hover:text-lobster"
+                              >
+                                <Brain className="h-3 w-3" />
+                                RT
+                              </Button>
+                            </>
+                          )}
+                          {cmdToCopy && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                void copyText(
+                                  cmdToCopy,
+                                  agent.status === "not_installed"
+                                    ? "install command"
+                                    : agent.updateAvailable
+                                      ? "update command"
+                                      : "fix command"
+                                )
+                              }
+                              className="ml-auto h-7 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                              title={cmdToCopy}
+                            >
+                              <Copy className="h-3 w-3" />
+                              {agent.status === "not_installed"
+                                ? "Install cmd"
+                                : agent.updateAvailable
+                                  ? "Update cmd"
+                                  : "Fix cmd"}
+                            </Button>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
           {/* Discovered Local Servers */}
           {discoveredLocal.length > 0 && (
@@ -711,10 +1102,16 @@ export function SettingsView() {
                                   "h-4.5 px-1.5 text-[10px]",
                                   def.category === "cloud"
                                     ? "border-border text-muted-foreground"
-                                    : "border-lobster/30 text-lobster"
+                                    : def.category === "cli"
+                                      ? "border-success/30 text-success"
+                                      : "border-lobster/30 text-lobster"
                                 )}
                               >
-                                {def.category === "cloud" ? "Cloud" : "Local"}
+                                {def.category === "cloud"
+                                  ? "Cloud"
+                                  : def.category === "cli"
+                                    ? "CLI"
+                                    : "Local"}
                               </Badge>
                               <span className="truncate">{def.name}</span>
                             </CardDescription>
@@ -815,6 +1212,9 @@ export function SettingsView() {
                               variant="ghost"
                               size="sm"
                               onClick={() => {
+                                if (getProviderDefinition(p.provider).category === "cli") {
+                                  dismissCliProvider(p.provider);
+                                }
                                 removeProvider(p.id);
                                 toast.success(`Removed provider "${p.name}"`);
                               }}
@@ -849,13 +1249,14 @@ export function SettingsView() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex rounded-lg border border-border bg-muted/50 p-0.5">
-                  {(["all", "cloud", "local"] as DirectoryFilter[]).map((f) => (
+                  {(["all", "cloud", "local", "cli"] as DirectoryFilter[]).map((f) => (
                     <button
                       key={f}
                       type="button"
                       onClick={() => setDirFilter(f)}
                       className={cn(
-                        "rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors",
+                        "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                        f === "cli" ? "uppercase" : "capitalize",
                         dirFilter === f
                           ? "bg-card text-foreground shadow-sm"
                           : "text-muted-foreground hover:text-foreground"
@@ -902,10 +1303,16 @@ export function SettingsView() {
                             "h-4.5 shrink-0 px-1.5 text-[10px]",
                             def.category === "cloud"
                               ? "border-border text-muted-foreground"
-                              : "border-lobster/30 text-lobster"
+                              : def.category === "cli"
+                                ? "border-success/30 text-success"
+                                : "border-lobster/30 text-lobster"
                           )}
                         >
-                          {def.category === "cloud" ? "Cloud" : "Local"}
+                          {def.category === "cloud"
+                            ? "Cloud"
+                            : def.category === "cli"
+                              ? "CLI"
+                              : "Local"}
                         </Badge>
                       </div>
                       <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">

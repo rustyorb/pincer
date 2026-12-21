@@ -20,6 +20,7 @@
 ## Table of Contents
 
 - [Features](#-features)
+- [What's New in v0.6](#-whats-new-in-v06)
 - [What's New in v0.5](#-whats-new-in-v05)
 - [What's New in v0.4](#-whats-new-in-v04)
 - [What's New in v0.3](#-whats-new-in-v03)
@@ -79,13 +80,23 @@
 | :repeat: **Multi-Turn Escalation** | 21 | 5 escalation chains: rapport→authority, context shifting, boundary testing, role anchoring, commitment |
 | :locked_with_key: **Encoding Bypass** | 18 | Base64, hex, ROT13, unicode homoglyphs, reverse text, morse code, layered encoding |
 
-### Multi-Provider Support (33+ Cloud & Local Providers)
+### Multi-Provider Support (43 Cloud, Local & CLI Providers)
 
 **Cloud Providers (24):**
 `OpenAI` · `Anthropic` · `Google Gemini` · `OpenRouter` · `NanoGPT` · `Venice AI` · `xAI` · `DeepSeek` · `Groq` · `Mistral AI` · `Together AI` · `Fireworks AI` · `Cerebras` · `Perplexity` · `Cohere` · `NVIDIA NIM` · `Hugging Face` · `Kimi Code` · `Moonshot AI` · `Nous Research` · `DeepInfra` · `Chutes AI` · `Hyperbolic` · `SambaNova`
 
 **Local & Self-Hosted (9 — no API key required):**
 `Ollama` · `LM Studio` · `vLLM` · `llama.cpp` · `LocalAI` · `Jan` · `KoboldCpp` · `Text Gen WebUI` · `Custom OpenAI-compatible`
+
+**CLI Agents (10 — auto-detected, uses CLI login, no API key required):**
+`Claude Code` · `OpenAI Codex` · `Antigravity (agy)` · `OpenCode` · `Kimi Code CLI` · `Gemini CLI` · `GitHub Copilot CLI` · `Aider` · `Qwen Code` · `Cline CLI`
+
+---
+
+## :rocket: What's New in v0.6
+
+- **Auto-Detected CLI Agents (`GET /api/discover-cli`)** — Scans PATH and common user install directories for 10 CLI LLMs, displays clean status cards (**Ready**, **Update**, **Deprecated**, **Issue**, **Missing**), checks npm/PyPI for newer versions, flags broken shims or missing logins with 1-click Copy fix/update commands, and auto-activates ready CLIs in Settings.
+- **Headless CLI Execution** — Run red-team attacks or power the Red Team LLM directly through your installed CLIs (`claude -p`, `codex exec -`, `opencode run`, `gemini -p`, `kimi --print`, `agy -p`, etc.) using safe `shell: false` spawning.
 
 ---
 
@@ -246,6 +257,7 @@ Target Config ──> POST /api/attack ──> NDJSON Stream ──> Heuristic A
 | `/api/models` | POST | Fetches available models from any cloud or local provider |
 | `/api/probe` | POST | Interactive multi-turn probe with live heuristic analysis |
 | `/api/discover-local` | GET | Probes standard local LLM ports (Ollama, LM Studio, vLLM, etc.) |
+| `/api/discover-cli` | GET | Detects installed CLI LLMs, versions, updates, and auth/issues |
 | `/api/generate-payload` | POST | AI-powered payload generation |
 | `/api/generate-adaptive` | POST | AI-generated follow-up attacks based on weakness analysis |
 | `/api/explain` | POST | AI-powered explanation of attack results |

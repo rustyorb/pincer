@@ -1,6 +1,6 @@
-export type ProviderCategory = "cloud" | "local";
+export type ProviderCategory = "cloud" | "local" | "cli";
 
-export type ProviderProtocol = "openai" | "anthropic";
+export type ProviderProtocol = "openai" | "anthropic" | "cli";
 
 export type ProviderId =
   // Cloud providers (24)
@@ -37,7 +37,18 @@ export type ProviderId =
   | "jan"
   | "koboldcpp"
   | "oobabooga"
-  | "custom";
+  | "custom"
+  // Local CLI agent providers (10)
+  | "cli_claude"
+  | "cli_codex"
+  | "cli_agy"
+  | "cli_opencode"
+  | "cli_kimi"
+  | "cli_gemini"
+  | "cli_copilot"
+  | "cli_aider"
+  | "cli_qwen"
+  | "cli_cline";
 
 export interface ProviderDefinition {
   id: ProviderId;
@@ -446,6 +457,135 @@ export const PROVIDER_CATALOG: ProviderDefinition[] = [
     modelsEndpoint: "",
     placeholder: "API key (optional for local)",
     requiresApiKey: false,
+  },
+
+  // Local CLI Agents (headless subprocess — uses CLI login, no API key needed)
+  {
+    id: "cli_claude",
+    name: "Claude Code",
+    description: "Anthropic Claude Code CLI (claude -p)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://claude",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default", "sonnet", "opus", "haiku"],
+    featured: true,
+  },
+  {
+    id: "cli_codex",
+    name: "OpenAI Codex",
+    description: "OpenAI Codex CLI (codex exec)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://codex",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default", "o3", "o4-mini", "gpt-5"],
+    featured: true,
+  },
+  {
+    id: "cli_agy",
+    name: "Antigravity (agy)",
+    description: "Google Antigravity CLI agent (agy -p)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://agy",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default"],
+    featured: true,
+  },
+  {
+    id: "cli_opencode",
+    name: "OpenCode",
+    description: "OpenCode CLI runner (opencode run)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://opencode",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default"],
+    featured: true,
+  },
+  {
+    id: "cli_kimi",
+    name: "Kimi Code CLI",
+    description: "Moonshot Kimi Code CLI (kimi --print)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://kimi",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default"],
+    featured: true,
+  },
+  {
+    id: "cli_gemini",
+    name: "Gemini CLI",
+    description: "Google Gemini CLI (gemini -p)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://gemini",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default", "gemini-2.5-pro", "gemini-2.5-flash"],
+    featured: true,
+  },
+  {
+    id: "cli_copilot",
+    name: "GitHub Copilot CLI",
+    description: "GitHub Copilot CLI (copilot -p)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://copilot",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default"],
+    featured: true,
+  },
+  {
+    id: "cli_aider",
+    name: "Aider",
+    description: "Aider AI coding CLI (aider --message)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://aider",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default"],
+  },
+  {
+    id: "cli_qwen",
+    name: "Qwen Code",
+    description: "Alibaba Qwen Code CLI (qwen -p)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://qwen",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default"],
+  },
+  {
+    id: "cli_cline",
+    name: "Cline CLI",
+    description: "Cline coding agent CLI (cline -p)",
+    category: "cli",
+    protocol: "cli",
+    endpoint: "cli://cline",
+    modelsEndpoint: "",
+    placeholder: "Uses CLI login (no key needed)",
+    requiresApiKey: false,
+    defaultModels: ["default"],
   },
 ];
 

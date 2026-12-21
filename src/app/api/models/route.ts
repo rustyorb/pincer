@@ -68,6 +68,10 @@ export async function POST(request: NextRequest) {
 
     const def = getProviderDefinition(provider);
 
+    if (def.protocol === "cli") {
+      return NextResponse.json({ models: def.defaultModels ?? ["default"] });
+    }
+
     if (providerRequiresApiKey(provider) && !apiKey.trim()) {
       return NextResponse.json(
         { models: [], error: `API key is required to fetch models for ${def.name}` },

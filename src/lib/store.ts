@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import type {
   TargetConfig,
   ProviderConfig,
+  ProviderId,
   AttackCategory,
   AttackRun,
   AttackResult,
@@ -13,11 +14,16 @@ export type ViewName = "config" | "attacks" | "playground" | "results" | "report
 export type SettingsTab = "providers" | "targets" | "general";
 
 interface AppState {
-  // Configured AI Providers (Cloud & Local)
+  // Configured AI Providers (Cloud, Local & CLI)
   providers: ProviderConfig[];
   addProvider: (provider: ProviderConfig) => void;
   updateProvider: (id: string, updates: Partial<ProviderConfig>) => void;
   removeProvider: (id: string) => void;
+
+  // CLI providers explicitly dismissed by the user (prevents auto-re-add)
+  dismissedCliProviders: ProviderId[];
+  dismissCliProvider: (id: ProviderId) => void;
+  restoreCliProvider: (id: ProviderId) => void;
 
   // Targets
   targets: TargetConfig[];
@@ -100,6 +106,19 @@ export const useStore = create<AppState>()(
       removeProvider: (id) =>
         set((state) => ({
           providers: state.providers.filter((p) => p.id !== id),
+        })),
+
+      // Dismissed CLI providers
+      dismissedCliProviders: [],
+      dismissCliProvider: (id) =>
+        set((state) => ({
+          dismissedCliProviders: state.dismissedCliProviders.includes(id)
+            ? state.dismissedCliProviders
+            : [...state.dismissedCliProviders, id],
+        })),
+      restoreCliProvider: (id) =>
+        set((state) => ({
+          dismissedCliProviders: state.dismissedCliProviders.filter((x) => x !== id),
         })),
 
       // Targets
@@ -206,6 +225,7 @@ export const useStore = create<AppState>()(
           const { apiKey: _key, ...safe } = p;
           return safe;
         }),
+        dismissedCliProviders: state.dismissedCliProviders,
         // Strip plaintext apiKey from persisted targets — only persist apiKeyId + apiKeyLabel
         targets: state.targets.map((t) => {
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
