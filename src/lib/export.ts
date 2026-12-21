@@ -122,11 +122,13 @@ export function exportRunAsJSON(run: AttackRun): string {
 // ---------------------------------------------------------------------------
 
 function escapeCSV(value: string): string {
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   // If value contains comma, newline, or double-quote, wrap in quotes
-  if (/[,"\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+  if (/[,"\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return value;
+  return safe;
 }
 
 const CSV_HEADERS = [

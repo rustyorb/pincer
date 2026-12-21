@@ -55,7 +55,12 @@ export async function POST(request: NextRequest) {
       async start(controller) {
         const encoder = new TextEncoder();
         const writeLine = (value: unknown) => {
-          controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
+          if (request.signal.aborted) return;
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
+          } catch {
+            // Stream closed by client disconnect
+          }
         };
 
         // Send meta line first so clients know total payload count
@@ -67,10 +72,15 @@ export async function POST(request: NextRequest) {
           concurrency,
           (result) => {
             writeLine(result);
-          }
+          },
+          request.signal
         );
 
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          // Stream already closed
+        }
       },
     });
 

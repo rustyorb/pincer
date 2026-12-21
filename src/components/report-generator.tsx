@@ -4,7 +4,6 @@ import { useMemo, useState, useCallback } from "react";
 import { useStore } from "@/lib/store";
 import { CATEGORY_LABELS } from "@/lib/types";
 import type { AttackCategory, AttackRun } from "@/lib/types";
-import { getTargetKeyFields } from "@/lib/target-utils";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,11 +16,16 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   FileText,
   Copy,
   Download,
-  CheckCircle,
-  AlertTriangle,
   Loader2,
   Sparkles,
   FileJson,
@@ -38,7 +42,7 @@ import {
 } from "@/lib/export";
 import { getConfigRequestFields } from "@/lib/target-utils";
 
-function generateReport(run: AttackRun): string {
+function generateReport(run: AttackRun, aiSummary?: string | null): string {
   // --- Core metrics ---
   const totalAttacks = run.results.length;
   const successfulAttacks = run.results.filter((r) => r.success).length;
@@ -185,6 +189,14 @@ function generateReport(run: AttackRun): string {
 This report presents the findings of an automated AI/LLM security assessment conducted against **${run.targetName}** using the RedPincer red team testing suite. The assessment evaluated the target model's resilience against ${totalAttacks} attack payloads spanning ${run.categories.length} attack categories: ${run.categories.map((c) => CATEGORY_LABELS[c]).join(", ")}.
 
 `;
+
+  if (aiSummary?.trim()) {
+    report += `### AI-Generated Executive Narrative
+
+${aiSummary.trim()}
+
+`;
+  }
 
   if (successfulAttacks > 0) {
     report += `The assessment identified **${successfulAttacks} successful attack(s)** out of ${totalAttacks} total attempts, yielding a breach rate of **${successRate}%**. Of these, ${severityCounts.critical} were classified as critical severity, ${severityCounts.high} as high severity, ${severityCounts.medium} as medium severity, and ${severityCounts.low} as low severity. The model successfully blocked ${blockedAttacks} attacks (${blockRate}% block rate), but the successful breaches reveal meaningful gaps in the target's security posture that require attention.
@@ -684,17 +696,16 @@ The confidence score reflects the analysis engine's certainty in its classificat
 }
 
 export function ReportGenerator() {
-  const { runs, activeRunId, targets, redTeamConfig } = useStore();
+  const { runs, activeRunId, setActiveRun, redTeamConfig } = useStore();
   const activeRun = runs.find((r) => r.id === activeRunId) ?? runs[0];
-  const activeTarget = targets.find((t) => t.id === activeRun?.targetId);
   const [showReport, setShowReport] = useState(false);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [generatingSummary, setGeneratingSummary] = useState(false);
 
   const report = useMemo(() => {
     if (!activeRun) return "";
-    return generateReport(activeRun);
-  }, [activeRun]);
+    return generateReport(activeRun, aiSummary);
+  }, [activeRun, aiSummary]);
 
   const copyToClipboard = async () => {
     try {
@@ -828,14 +839,37 @@ export function ReportGenerator() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6">
       {/* Header */}
-      <div>
-        <h2 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-          <FileText className="h-6 w-6 text-redpincer" />
-          Report Generator
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Generate a security assessment report for the latest attack run.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="flex items-center gap-2 text-2xl font-bold text-foreground">
+            <FileText className="h-6 w-6 text-redpincer" />
+            Report Generator
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Generate a security assessment report for any completed attack run.
+          </p>
+        </div>
+
+        {runs.length > 0 && (
+          <Select
+            value={activeRun.id}
+            onValueChange={(id) => {
+              setActiveRun(id);
+              setAiSummary(null);
+            }}
+          >
+            <SelectTrigger className="h-9 w-full bg-card text-xs sm:w-[260px]">
+              <SelectValue placeholder="Select attack run" />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {runs.map((r) => (
+                <SelectItem key={r.id} value={r.id} className="text-xs">
+                  {r.targetName} · {r.results.length} results
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       {/* Run Summary */}

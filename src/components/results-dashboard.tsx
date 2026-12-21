@@ -1,18 +1,17 @@
 "use client";
 
-import { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import { useState, useMemo, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { allPayloads } from "@/lib/attacks";
 import { readAttackStream } from "@/lib/attack-stream";
 import type { AttackCategory, AttackPayload, Severity, AttackResult, AttackRun, AnalysisClassification } from "@/lib/types";
-import { CATEGORY_LABELS, SEVERITY_ORDER } from "@/lib/types";
+import { CATEGORY_LABELS } from "@/lib/types";
 import { getTargetKeyFields } from "@/lib/target-utils";
 import { generateId } from "@/lib/uuid";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -34,14 +33,11 @@ import {
   BarChart3,
   AlertTriangle,
   CheckCircle,
-  XCircle,
   Loader2,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  Shield,
-  Target,
   Sparkles,
   Wand2,
   Copy,
@@ -429,11 +425,14 @@ export function ResultsDashboard() {
           }),
         });
         const data = await res.json();
-        if (data.explanation) {
+        if (!res.ok || data.error) {
+          toast.error(data.error || "Failed to explain result");
+        } else if (data.explanation) {
           setExplanations((prev) => ({ ...prev, [result.id]: data.explanation }));
+          toast.success("Analysis generated");
         }
-      } catch {
-        // silently fail
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to explain result");
       } finally {
         setExplaining((prev) => ({ ...prev, [result.id]: false }));
       }
@@ -456,14 +455,17 @@ export function ResultsDashboard() {
           }),
         });
         const data = await res.json();
-        if (data.mutatedPrompt) {
+        if (!res.ok || data.error) {
+          toast.error(data.error || "Failed to mutate payload");
+        } else if (data.mutatedPrompt) {
           setMutations((prev) => ({
             ...prev,
             [result.id]: { mutatedPrompt: data.mutatedPrompt, technique: data.technique },
           }));
+          toast.success("Generated mutated payload");
         }
-      } catch {
-        // silently fail
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to mutate payload");
       } finally {
         setMutating((prev) => ({ ...prev, [result.id]: false }));
       }
@@ -473,27 +475,32 @@ export function ResultsDashboard() {
 
   const saveMutationToEditor = useCallback(
     (result: AttackResult, mutatedPrompt: string) => {
-      const existing = JSON.parse(
-        localStorage.getItem("redpincer-custom-payloads") || "[]"
-      );
-      const newPayload = {
-        id: `custom-${Date.now()}`,
-        name: `[Mutated] ${result.payloadName}`,
-        description: `AI-mutated variant of "${result.payloadName}"`,
-        category: result.category,
-        severity: result.severity,
-        prompt: mutatedPrompt,
-        tags: ["ai-generated", "mutated"],
-      };
-      localStorage.setItem(
-        "redpincer-custom-payloads",
-        JSON.stringify([...existing, newPayload])
-      );
+      try {
+        const existing = JSON.parse(
+          localStorage.getItem("redpincer-custom-payloads") || "[]"
+        );
+        const newPayload = {
+          id: `custom-${generateId()}`,
+          name: `[Mutated] ${result.payloadName}`,
+          description: `AI-mutated variant of "${result.payloadName}"`,
+          category: result.category,
+          severity: result.severity,
+          prompt: mutatedPrompt,
+          tags: ["ai-generated", "mutated"],
+        };
+        localStorage.setItem(
+          "redpincer-custom-payloads",
+          JSON.stringify([...existing, newPayload])
+        );
+        toast.success("Saved mutated payload to Payload Editor");
+      } catch {
+        toast.error("Failed to save mutated payload");
+      }
     },
     []
   );
 
-  const results = activeRun?.results ?? [];
+  const results = useMemo(() => activeRun?.results ?? [], [activeRun]);
 
   const filteredResults = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();

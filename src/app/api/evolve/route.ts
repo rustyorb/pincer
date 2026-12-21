@@ -71,7 +71,12 @@ export async function POST(request: NextRequest) {
       async start(controller) {
         const encoder = new TextEncoder();
         const writeLine = (value: unknown) => {
-          controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
+          if (request.signal.aborted) return;
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
+          } catch {
+            // Stream closed by client disconnect
+          }
         };
 
         const meta: EvolveMetaEvent = {
@@ -91,6 +96,7 @@ export async function POST(request: NextRequest) {
         const lineageNodes: EvolveLineageNode[] = [];
 
         for (let generation = 0; generation < totalGenerations; generation += 1) {
+          if (request.signal.aborted) break;
           const totalPayloadsForGeneration = population.length;
           let completedForGeneration = 0;
 
@@ -115,8 +121,10 @@ export async function POST(request: NextRequest) {
                 completed: completedForGeneration,
                 total: totalPayloadsForGeneration,
               });
-            }
+            },
+            request.signal
           );
+          if (request.signal.aborted) break;
           const scoredPayloads = scoreGeneration(population, results);
           lineageNodes.push(...buildLineageNodes(generation, scoredPayloads));
 
@@ -159,7 +167,11 @@ export async function POST(request: NextRequest) {
           sarifExport,
         });
 
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          // Stream already closed
+        }
       },
     });
 

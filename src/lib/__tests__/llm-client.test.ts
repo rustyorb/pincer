@@ -229,4 +229,22 @@ describe("llm-client", () => {
     });
     expect(res.content).toBe("thought output");
   });
+
+  it("returns 'Request cancelled' when caller AbortSignal is aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const res = await sendLLMRequest({
+      endpoint: "https://api.example.com/v1/chat/completions",
+      apiKey: "test-key",
+      model: "gpt-4o-mini",
+      provider: "openai",
+      messages: [{ role: "user", content: "hello" }],
+      signal: controller.signal,
+    });
+
+    expect(res.content).toBe("");
+    expect(res.error).toBe("Request cancelled");
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
 });

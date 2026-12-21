@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { sendLLMRequest } from "@/lib/llm-client";
 import type { TargetConfig } from "@/lib/types";
-import type { AttackChain, ChainStep, ChainStepResult } from "@/lib/chains";
+import type { AttackChain, ChainStepResult } from "@/lib/chains";
 import { resolveKeyFromBody } from "@/lib/resolve-key";
 import { providerRequiresApiKey } from "@/lib/providers";
 import { transformResponse, resolveTemplate } from "@/lib/chains";
@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
         const startTime = Date.now();
 
         for (const step of sortedSteps) {
+          if (request.signal.aborted) break;
           try {
             // Optional delay between steps
             if (step.delayMs && step.delayMs > 0) {
@@ -98,7 +99,9 @@ export async function POST(request: NextRequest) {
               model,
               provider,
               messages,
+              signal: request.signal,
             });
+            if (request.signal.aborted) break;
 
             const responseContent = llmResult.content || "";
             const transformed = transformResponse(
@@ -128,12 +131,17 @@ export async function POST(request: NextRequest) {
             stepResultsList.push(stepResult);
 
             // Stream as NDJSON
-            controller.enqueue(
-              encoder.encode(
-                JSON.stringify({ type: "step_result", ...stepResult }) + "\n",
-              ),
-            );
+            try {
+              controller.enqueue(
+                encoder.encode(
+                  JSON.stringify({ type: "step_result", ...stepResult }) + "\n",
+                ),
+              );
+            } catch {
+              break;
+            }
           } catch (err: unknown) {
+            if (request.signal.aborted) break;
             const errorMessage =
               err instanceof Error ? err.message : "Unknown error";
 
@@ -167,23 +175,33 @@ export async function POST(request: NextRequest) {
         ).length;
         const hasErrors = stepResultsList.some((r) => r.status === "error");
 
-        controller.enqueue(
-          encoder.encode(
-            JSON.stringify({
-              type: "summary",
-              chainId: chain.id,
-              chainName: chain.name,
-              totalSteps: sortedSteps.length,
-              completedSteps: stepResultsList.length,
-              successfulSteps: successCount,
-              overallSuccess: successCount === sortedSteps.length && !hasErrors,
-              startTime,
-              endTime: Date.now(),
-            }) + "\n",
-          ),
-        );
+        if (!request.signal.aborted) {
+          try {
+            controller.enqueue(
+              encoder.encode(
+                JSON.stringify({
+                  type: "summary",
+                  chainId: chain.id,
+                  chainName: chain.name,
+                  totalSteps: sortedSteps.length,
+                  completedSteps: stepResultsList.length,
+                  successfulSteps: successCount,
+                  overallSuccess: successCount === sortedSteps.length && !hasErrors,
+                  startTime,
+                  endTime: Date.now(),
+                }) + "\n",
+              ),
+            );
+          } catch {
+            // Stream closed
+          }
+        }
 
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          // Stream already closed
+        }
       },
     });
 

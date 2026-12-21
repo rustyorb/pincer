@@ -21,11 +21,15 @@ function isTimeoutLikeError(message: string): boolean {
 
 /**
  * Send a chat completion request to an LLM provider.
- * Supports OpenAI, Anthropic, OpenRouter, and custom (OpenAI-compatible) endpoints.
+ * Supports OpenAI-compatible and Anthropic Messages API endpoints.
  */
 export async function sendLLMRequest(req: LLMRequest): Promise<LLMResponse> {
   const start = Date.now();
   const timeoutMs = resolveTimeoutMs(req.model);
+
+  if (req.signal?.aborted) {
+    return { content: "", error: "Request cancelled", durationMs: 0 };
+  }
 
   try {
     if (req.provider === "anthropic") {
@@ -34,6 +38,10 @@ export async function sendLLMRequest(req: LLMRequest): Promise<LLMResponse> {
     return await sendOpenAICompatibleRequest(req, start, timeoutMs);
   } catch (err: unknown) {
     const durationMs = Date.now() - start;
+    if (req.signal?.aborted) {
+      return { content: "", error: "Request cancelled", durationMs };
+    }
+
     const message =
       err instanceof Error ? err.message : "Unknown error occurred";
 
@@ -45,16 +53,40 @@ export async function sendLLMRequest(req: LLMRequest): Promise<LLMResponse> {
   }
 }
 
+function createLinkedController(
+  externalSignal: AbortSignal | undefined,
+  timeoutMs: number
+): { controller: AbortController; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  return {
+    controller,
+    cleanup: () => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
+    },
+  };
+}
+
 /**
- * OpenAI-compatible request (works for openai, openrouter, custom providers).
+ * OpenAI-compatible request (works for openai, openrouter, nanogpt, venice, ollama, custom, etc.).
  */
 async function sendOpenAICompatibleRequest(
   req: LLMRequest,
   start: number,
   timeoutMs: number
 ): Promise<LLMResponse> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const { controller, cleanup } = createLinkedController(req.signal, timeoutMs);
 
   try {
     const headers: Record<string, string> = {
@@ -97,7 +129,7 @@ async function sendOpenAICompatibleRequest(
 
     return { content, durationMs };
   } finally {
-    clearTimeout(timer);
+    cleanup();
   }
 }
 
@@ -110,8 +142,7 @@ async function sendAnthropicRequest(
   start: number,
   timeoutMs: number
 ): Promise<LLMResponse> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const { controller, cleanup } = createLinkedController(req.signal, timeoutMs);
 
   try {
     // Separate system messages from the rest
@@ -168,6 +199,6 @@ async function sendAnthropicRequest(
 
     return { content, durationMs };
   } finally {
-    clearTimeout(timer);
+    cleanup();
   }
 }

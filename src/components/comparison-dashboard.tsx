@@ -14,7 +14,6 @@ import type {
   AttackCategory,
   AttackResult,
   AttackRun,
-  TargetConfig,
 } from "@/lib/types";
 import { CATEGORY_LABELS } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,8 +30,6 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
-  Trophy,
-  AlertTriangle,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------

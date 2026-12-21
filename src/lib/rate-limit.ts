@@ -168,8 +168,12 @@ class RateLimiter {
   }
 }
 
-/** Singleton rate limiter instance */
-export const rateLimiter = new RateLimiter();
+/** Singleton rate limiter instance anchored on globalThis for Next.js route bundles */
+const globalForRateLimit = globalThis as typeof globalThis & {
+  __redpincerRateLimiter?: RateLimiter;
+};
+export const rateLimiter =
+  globalForRateLimit.__redpincerRateLimiter ??= new RateLimiter();
 
 /**
  * Extract client identifier from a request.

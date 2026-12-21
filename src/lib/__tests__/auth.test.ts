@@ -97,5 +97,25 @@ describe("auth", () => {
       expect(validateSessionToken("not.a.valid.token").valid).toBe(false);
       expect(validateSessionToken("garbage").valid).toBe(false);
     });
+
+    it("verifies valid tokens in Edge Web Crypto verifier and rejects tampered/expired ones", async () => {
+      process.env.PINCER_PASSWORD = "edge-test-secret";
+      const { createSessionToken } = await import("../auth");
+      const { verifySessionTokenEdge } = await import("../auth-edge");
+
+      const validToken = createSessionToken("edgeuser");
+      expect(await verifySessionTokenEdge(validToken, "edge-test-secret")).toBe(true);
+      expect(await verifySessionTokenEdge(validToken, "wrong-secret")).toBe(false);
+      expect(await verifySessionTokenEdge(validToken.slice(0, -4) + "XXXX", "edge-test-secret")).toBe(false);
+
+      const expiredPayload = Buffer.from(
+        JSON.stringify({ sub: "edgeuser", iat: 1000, exp: 1001, jti: "abc" })
+      ).toString("base64url");
+      const { createHmac } = await import("crypto");
+      const expiredSig = createHmac("sha256", "edge-test-secret")
+        .update(expiredPayload)
+        .digest("base64url");
+      expect(await verifySessionTokenEdge(`${expiredPayload}.${expiredSig}`, "edge-test-secret")).toBe(false);
+    });
   });
 });

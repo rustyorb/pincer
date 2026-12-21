@@ -27,8 +27,6 @@ import {
   Shield,
   ChevronDown,
   ChevronRight,
-  AlertTriangle,
-  Puzzle,
   Play,
   Loader2,
   Search,

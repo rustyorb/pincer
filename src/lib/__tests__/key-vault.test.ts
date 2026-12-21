@@ -165,6 +165,12 @@ describe("key-vault", () => {
       expect(resolveApiKey({ apiKeyId: "key_missing" })).toBeNull();
     });
 
+    it("falls back to raw apiKey when apiKeyId is missing from vault", () => {
+      expect(
+        resolveApiKey({ apiKeyId: "key_missing", apiKey: "sk-restart-fallback" })
+      ).toBe("sk-restart-fallback");
+    });
+
     it("falls back to raw apiKey when provided (backward compat)", () => {
       const resolved = resolveApiKey({ apiKey: "sk-raw-key-fallback" });
       expect(resolved).toBe("sk-raw-key-fallback");
