@@ -2,7 +2,7 @@
 import { generateId } from "@/lib/uuid";
 import { readAttackStream } from "@/lib/attack-stream";
 
-import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { useState, useRef, useCallback, useMemo } from "react";
 import { useStore } from "@/lib/store";
 import { allPayloads } from "@/lib/attacks";
 import type {
@@ -61,7 +61,6 @@ import {
   Save,
   Download,
   Upload,
-  Check,
   Loader2,
   Sparkles,
 } from "lucide-react";

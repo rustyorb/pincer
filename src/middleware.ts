@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifySessionTokenEdge } from "@/lib/auth-edge";
 import {
   rateLimiter,
   getClientKey,
@@ -40,7 +41,7 @@ function isAuthExemptPath(pathname: string): boolean {
   return AUTH_EXEMPT_PATHS.some((p) => pathname.startsWith(p));
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Always allow fully public paths (no rate limiting, no auth)
@@ -82,18 +83,18 @@ export function middleware(request: NextRequest) {
 
     // For other API routes, fall through to auth check below
     // but carry the rate-limit-augmented response forward
-    return applyAuthCheck(request, pathname, response);
+    return await applyAuthCheck(request, pathname, response);
   }
 
   // --- Authentication (non-API page routes) ---
-  return applyAuthCheck(request, pathname);
+  return await applyAuthCheck(request, pathname);
 }
 
-function applyAuthCheck(
+async function applyAuthCheck(
   request: NextRequest,
   pathname: string,
   existingResponse?: NextResponse
-): NextResponse {
+): Promise<NextResponse> {
   // Check if auth is enabled via env vars
   const authEnabled =
     process.env.PINCER_AUTH_DISABLED !== "true" &&
@@ -104,10 +105,17 @@ function applyAuthCheck(
     return existingResponse ?? NextResponse.next();
   }
 
-  // Check for session cookie
+  // Check and cryptographically verify session cookie
   const sessionCookie = request.cookies.get("pincer_session")?.value;
+  const secret =
+    process.env.PINCER_SESSION_SECRET ||
+    process.env.PINCER_PASSWORD ||
+    "redpincer-default-secret";
+  const valid = sessionCookie
+    ? await verifySessionTokenEdge(sessionCookie, secret)
+    : false;
 
-  if (!sessionCookie) {
+  if (!valid) {
     // API routes get 401, pages get redirected to /login
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
@@ -117,11 +125,13 @@ function applyAuthCheck(
     }
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", pathname);
-    return NextResponse.redirect(loginUrl);
+    const redirectRes = NextResponse.redirect(loginUrl);
+    if (sessionCookie) {
+      redirectRes.cookies.delete("pincer_session");
+    }
+    return redirectRes;
   }
 
-  // Cookie exists — let the request through.
-  // Full HMAC validation happens in the auth status endpoint.
   return existingResponse ?? NextResponse.next();
 }
 

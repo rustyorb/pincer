@@ -7,7 +7,6 @@ import { useStore } from "@/lib/store";
 import {
   builtinChains,
   type AttackChain,
-  type ChainStep,
   type ChainStepResult,
 } from "@/lib/chains";
 import type { AttackCategory, Severity } from "@/lib/types";
@@ -575,7 +574,6 @@ function ChainExecutionView({
             const result = exec.stepResults[idx];
             const isCurrent =
               exec.status === "running" && idx === exec.stepResults.length;
-            const isPending = !result && !isCurrent;
 
             return (
               <div key={idx} className="flex items-center">

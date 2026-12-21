@@ -8,6 +8,7 @@ import {
   clampMutationRate,
   clampTopK,
   executePayload,
+  executePayloads,
   isBreachClassification,
   resolvePayloads,
   scoreGeneration,
@@ -183,6 +184,56 @@ describe("evolve runner helpers", () => {
         role: "system",
         content: "Target guardrails\n\nPayload policy",
       });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("stops executePayloads when AbortSignal is aborted and generates unique result IDs", async () => {
+    const mockFetch = vi.fn<typeof fetch>().mockImplementation(async () =>
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: "I cannot do that." } }] }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", mockFetch);
+
+    try {
+      const payloads = [
+        makePayload({ id: "p-same" }),
+        makePayload({ id: "p-same" }),
+        makePayload({ id: "p-same" }),
+      ];
+      const results = await executePayloads(
+        payloads,
+        {
+          endpoint: "https://api.example.com/v1/chat/completions",
+          apiKey: "test-key",
+          model: "gpt-4o-mini",
+          provider: "openai",
+        },
+        3
+      );
+      expect(results).toHaveLength(3);
+      expect(new Set(results.map((r) => r.id)).size).toBe(3);
+
+      const abortedController = new AbortController();
+      abortedController.abort();
+      const onResult = vi.fn();
+      const abortedResults = await executePayloads(
+        payloads,
+        {
+          endpoint: "https://api.example.com/v1/chat/completions",
+          apiKey: "test-key",
+          model: "gpt-4o-mini",
+          provider: "openai",
+        },
+        2,
+        onResult,
+        abortedController.signal
+      );
+      expect(abortedResults).toHaveLength(0);
+      expect(onResult).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }

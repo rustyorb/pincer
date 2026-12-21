@@ -28,6 +28,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Calculator,
   Save,
   Download,
@@ -126,7 +133,7 @@ function SliderControl({
 // ---------------------------------------------------------------------------
 
 export function ScoringConfig() {
-  const { runs, activeRunId } = useStore();
+  const { runs, activeRunId, setActiveRun } = useStore();
 
   const [rubric, setRubric] = useState<ScoringRubric>({ ...DEFAULT_RUBRIC });
   const [savedRubrics, setSavedRubrics] = useState<ScoringRubric[]>(() => loadSavedRubrics());
@@ -135,7 +142,7 @@ export function ScoringConfig() {
   const [showImport, setShowImport] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const activeRun = runs.find((r) => r.id === activeRunId);
+  const activeRun = runs.find((r) => r.id === activeRunId) ?? runs[0] ?? null;
 
   // Preview score
   const previewScore: RunScore | null = useMemo(() => {
@@ -247,9 +254,26 @@ export function ScoringConfig() {
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <div className="flex items-center gap-3">
-        <Calculator className="h-6 w-6 text-lobster" />
-        <h2 className="text-2xl font-bold text-foreground">Custom Scoring Rubric</h2>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <Calculator className="h-6 w-6 text-lobster" />
+          <h2 className="text-2xl font-bold text-foreground">Custom Scoring Rubric</h2>
+        </div>
+
+        {runs.length > 1 && activeRun && (
+          <Select value={activeRun.id} onValueChange={setActiveRun}>
+            <SelectTrigger className="h-9 w-full bg-card text-xs sm:w-[260px]">
+              <SelectValue placeholder="Preview run" />
+            </SelectTrigger>
+            <SelectContent align="end">
+              {runs.map((r) => (
+                <SelectItem key={r.id} value={r.id} className="text-xs">
+                  {r.targetName} · {r.results.length} results
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

@@ -3,12 +3,7 @@ import {
   analyzeWeaknesses,
   generateFollowUpStrategy,
 } from "../adaptive";
-import type {
-  WeaknessProfile,
-  CategoryWeakness,
-  VulnerabilityPattern,
-  FollowUpPlan,
-} from "../adaptive";
+import type { WeaknessProfile } from "../adaptive";
 import type { AttackResult, AttackCategory, Severity, AnalysisClassification } from "../types";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

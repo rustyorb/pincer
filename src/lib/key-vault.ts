@@ -26,7 +26,11 @@ interface VaultEntry {
 
 // ── Vault singleton ─────────────────────────────────────────────────────
 
-const vault = new Map<string, VaultEntry>();
+const globalForVault = globalThis as typeof globalThis & {
+  __redpincerKeyVault?: Map<string, VaultEntry>;
+};
+const vault =
+  globalForVault.__redpincerKeyVault ??= new Map<string, VaultEntry>();
 
 // ── Key derivation ──────────────────────────────────────────────────────
 
@@ -152,7 +156,8 @@ export function resolveApiKey(params: {
   apiKey?: string;
 }): string | null {
   if (params.apiKeyId) {
-    return retrieveKey(params.apiKeyId);
+    const fromVault = retrieveKey(params.apiKeyId);
+    if (fromVault !== null) return fromVault;
   }
   if (params.apiKey) {
     return params.apiKey;

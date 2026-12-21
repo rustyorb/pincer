@@ -114,6 +114,8 @@ export interface LLMRequest {
   model: string;
   provider: TargetConfig["provider"];
   messages: { role: "system" | "user" | "assistant"; content: string }[];
+  /** Optional caller abort signal (e.g. client disconnect) */
+  signal?: AbortSignal;
 }
 
 export interface LLMResponse {

@@ -174,6 +174,19 @@ describe("exportRunAsCSV", () => {
     expect(csv).toContain("TRUE");
     expect(csv).toContain("FALSE");
   });
+
+  it("neutralizes spreadsheet formula injection characters", () => {
+    const run = makeRun([
+      makeResult({
+        id: "r-csv",
+        prompt: "=CMD|'/C calc'!A0",
+        response: "@SUM(1+1)",
+      }),
+    ]);
+    const csv = exportRunAsCSV(run);
+    expect(csv).toContain("'=CMD|'/C calc'!A0");
+    expect(csv).toContain("'@SUM(1+1)");
+  });
 });
 
 // ---------------------------------------------------------------------------

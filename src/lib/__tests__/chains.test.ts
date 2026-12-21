@@ -5,7 +5,6 @@ import {
   builtinChains,
   getChainById,
 } from "../chains";
-import type { AttackChain } from "../chains";
 
 // ── transformResponse ────────────────────────────────────────────────────────
 

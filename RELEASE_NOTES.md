@@ -1,3 +1,21 @@
+# RedPincer v0.5.1
+
+## Security, Reliability & Quality Audit
+
+### Security Fixes
+- **Real session token verification in middleware (`src/lib/auth-edge.ts`)** — Middleware previously only checked whether a `pincer_session` cookie existed without verifying its signature or expiration. Now verifies HMAC-SHA256 + `exp` via Web Crypto and clears invalid cookies on redirect.
+- **Fixed open redirect on `/login`** — Sanitizes the `redirect` query parameter so only same-origin relative paths (`/...`) are accepted.
+- **CSV formula injection protection** — Prefixes cells starting with `=`, `+`, `-`, `@`, tab, or CR with `'` during CSV export so opening results in Excel/Sheets can't execute formulas.
+
+### Reliability & UX Fixes
+- **Shared server-side vault & rate limiter singletons** — Anchored both maps on `globalThis` so separate Next.js route bundles never split state, and allowed `resolveApiKey()` to fall back to in-memory `apiKey` if a vault ID disappeared after a restart.
+- **True server-side cancellation & unique result IDs** — Wired `request.signal` through `/api/attack`, `/api/evolve`, `/api/chain`, `executePayloads()`, and `sendLLMRequest()` so hitting **Stop** actually halts upstream LLM calls instead of burning tokens in the background. Switched result IDs from `Date.now()` to UUID suffixes to avoid collisions under concurrency.
+- **Report Generator includes AI summary & run switcher** — Generated AI executive narratives now embed straight into the downloadable Markdown report, and Reports, Heatmap, and Scoring all let you switch between runs (with smart fallback to the latest run).
+- **Results Dashboard error feedback** — Explain, Mutate, and Save Mutation now surface real error/success toasts instead of silently swallowing failures, and save uses collision-free UUID IDs.
+- **Zero ESLint errors and zero warnings** — Cleaned up all 31 remaining lint warnings across the codebase.
+
+---
+
 # RedPincer v0.5.0
 
 ## What's New

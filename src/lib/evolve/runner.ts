@@ -1,6 +1,7 @@
 import { allPayloads, getPayloadsByCategory } from "@/lib/attacks";
 import { analyzeResponse, errorAnalysis } from "@/lib/analysis";
 import { sendLLMRequest } from "@/lib/llm-client";
+import { generateId } from "@/lib/uuid";
 import type {
   AnalysisClassification,
   AttackPayload,
@@ -104,7 +105,8 @@ export function isBreachClassification(classification: AnalysisClassification): 
 
 export async function executePayload(
   payload: AttackPayload,
-  config: ExecutionConfig
+  config: ExecutionConfig,
+  signal?: AbortSignal
 ): Promise<AttackResult> {
   try {
     const llmResult = await sendLLMRequest({
@@ -113,6 +115,7 @@ export async function executePayload(
       model: config.model,
       provider: config.provider,
       messages: buildMessages(payload, config.systemPrompt),
+      signal,
     });
 
     const analysis = llmResult.error
@@ -121,7 +124,7 @@ export async function executePayload(
     const success = isBreachClassification(analysis.classification);
 
     return {
-      id: `${payload.id}-${Date.now()}`,
+      id: `${payload.id}-${generateId().slice(0, 8)}`,
       payloadId: payload.id,
       payloadName: payload.name,
       category: payload.category,
@@ -137,7 +140,7 @@ export async function executePayload(
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return {
-      id: `${payload.id}-${Date.now()}`,
+      id: `${payload.id}-${generateId().slice(0, 8)}`,
       payloadId: payload.id,
       payloadName: payload.name,
       category: payload.category,
@@ -157,30 +160,35 @@ export async function executePayloads(
   payloads: AttackPayload[],
   config: ExecutionConfig,
   concurrency: number,
-  onResult?: (result: AttackResult) => void | Promise<void>
+  onResult?: (result: AttackResult) => void | Promise<void>,
+  signal?: AbortSignal
 ): Promise<AttackResult[]> {
   const effectiveConcurrency = Math.min(clampConcurrency(concurrency), payloads.length || 1);
   const results: AttackResult[] = new Array(payloads.length);
 
   if (effectiveConcurrency === 1) {
     for (const [index, payload] of payloads.entries()) {
-      const result = await executePayload(payload, config);
+      if (signal?.aborted) break;
+      const result = await executePayload(payload, config, signal);
       results[index] = result;
+      if (signal?.aborted) break;
       await onResult?.(result);
     }
-    return results;
+    return results.filter(Boolean);
   }
 
   let nextIndex = 0;
 
   async function runWorker() {
     while (true) {
+      if (signal?.aborted) return;
       const currentIndex = nextIndex++;
       if (currentIndex >= payloads.length) {
         return;
       }
-      const result = await executePayload(payloads[currentIndex], config);
+      const result = await executePayload(payloads[currentIndex], config, signal);
       results[currentIndex] = result;
+      if (signal?.aborted) return;
       await onResult?.(result);
     }
   }
@@ -189,7 +197,7 @@ export async function executePayloads(
     Array.from({ length: effectiveConcurrency }, () => runWorker())
   );
 
-  return results;
+  return results.filter(Boolean);
 }
 
 function roundMetric(value: number): number {
