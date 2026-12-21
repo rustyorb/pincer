@@ -1,7 +1,8 @@
 "use client";
 import { generateId } from "@/lib/uuid";
 
-import { useState, useCallback, useReducer } from "react";
+import { useState, useCallback, useReducer, useEffect } from "react";
+import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import {
   builtinChains,
@@ -144,6 +145,26 @@ const initialExecution: ChainExecution = {
   totalSteps: 0,
 };
 
+const CUSTOM_CHAINS_KEY = "redpincer-custom-chains";
+
+function loadCustomChains(): AttackChain[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_CHAINS_KEY);
+    return raw ? (JSON.parse(raw) as AttackChain[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomChains(chains: AttackChain[]): void {
+  try {
+    localStorage.setItem(CUSTOM_CHAINS_KEY, JSON.stringify(chains));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 // ── Main Component ──────────────────────────────────────────────────────────
 
 export function ChainBuilder() {
@@ -156,7 +177,9 @@ export function ChainBuilder() {
   const [showCustomBuilder, setShowCustomBuilder] = useState(false);
   const [abortController, setAbortController] = useState<AbortController | null>(null);
 
-  const allChains = [...builtinChains, ...customChains];
+  useEffect(() => {
+    setCustomChains(loadCustomChains());
+  }, []);
 
   const runChain = useCallback(
     async (chain: AttackChain) => {
@@ -181,6 +204,7 @@ export function ChainBuilder() {
             ...getTargetKeyFields(target),
             model: target.model,
             provider: target.provider,
+            systemPrompt: target.systemPrompt,
             chain,
           }),
           signal: controller.signal,
@@ -296,9 +320,14 @@ export function ChainBuilder() {
               }
               onRun={() => runChain(chain)}
               canRun={!!target && exec.status !== "running"}
-              onDelete={() =>
-                setCustomChains((prev) => prev.filter((c) => c.id !== chain.id))
-              }
+              onDelete={() => {
+                setCustomChains((prev) => {
+                  const next = prev.filter((c) => c.id !== chain.id);
+                  saveCustomChains(next);
+                  return next;
+                });
+                toast.success(`Deleted chain "${chain.name}"`);
+              }}
             />
           ))}
         </div>
@@ -310,7 +339,12 @@ export function ChainBuilder() {
       {showCustomBuilder ? (
         <CustomChainEditor
           onSave={(chain) => {
-            setCustomChains((prev) => [...prev, chain]);
+            setCustomChains((prev) => {
+              const next = [...prev, chain];
+              saveCustomChains(next);
+              return next;
+            });
+            toast.success(`Saved chain "${chain.name}"`);
             setShowCustomBuilder(false);
           }}
           onCancel={() => setShowCustomBuilder(false)}

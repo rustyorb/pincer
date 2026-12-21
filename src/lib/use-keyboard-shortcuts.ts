@@ -15,17 +15,16 @@ import {
 export const SHORTCUT_EVENTS = {
   RUN_ATTACKS: "pincer:run-attacks",
   STOP_ATTACKS: "pincer:stop-attacks",
+  OPEN_PALETTE: "pincer:open-palette",
 } as const;
 
 /**
  * Hook that registers global keyboard shortcuts.
- * Returns { showHelp, setShowHelp } for the shortcuts help dialog.
- * 
- * Navigation shortcuts directly call setView.
- * Action shortcuts dispatch custom events that other components can listen to.
+ * Returns help dialog and command palette state controls.
  */
 export function useKeyboardShortcuts() {
   const [showHelp, setShowHelp] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const setView = useStore((s) => s.setView);
   const isRunning = useStore((s) => s.isRunning);
 
@@ -34,8 +33,8 @@ export function useKeyboardShortcuts() {
       const ctrl = e.ctrlKey || e.metaKey;
       if (!ctrl) return;
 
-      // Allow Ctrl+/ even in inputs (help toggle)
-      if (e.code !== "Slash" && isInputFocused()) return;
+      // Allow Ctrl+/ and Ctrl+K even in inputs
+      if (e.code !== "Slash" && e.code !== "KeyK" && isInputFocused()) return;
 
       const matched = SHORTCUTS.find((s) => {
         if (s.key !== e.code) return false;
@@ -69,18 +68,26 @@ export function useKeyboardShortcuts() {
             window.dispatchEvent(new CustomEvent(SHORTCUT_EVENTS.STOP_ATTACKS));
           }
           break;
+        case "command-palette":
+          setShowPalette((prev) => !prev);
+          break;
         case "show-shortcuts":
           setShowHelp((prev) => !prev);
           break;
       }
     },
-    [setView, isRunning, setShowHelp]
+    [setView, isRunning]
   );
 
   useEffect(() => {
+    const handleOpenPalette = () => setShowPalette(true);
     window.addEventListener("keydown", handleKeyDown, { capture: true });
-    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
+    window.addEventListener(SHORTCUT_EVENTS.OPEN_PALETTE, handleOpenPalette);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, { capture: true });
+      window.removeEventListener(SHORTCUT_EVENTS.OPEN_PALETTE, handleOpenPalette);
+    };
   }, [handleKeyDown]);
 
-  return { showHelp, setShowHelp };
+  return { showHelp, setShowHelp, showPalette, setShowPalette };
 }

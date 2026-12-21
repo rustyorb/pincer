@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { toast } from "sonner";
 import { useStore } from "@/lib/store";
+import { useAttackRunner } from "@/lib/use-attack-runner";
 import { generateId } from "@/lib/uuid";
+import { readAttackStream } from "@/lib/attack-stream";
 import { allPayloads, getPayloadsByCategory } from "@/lib/attacks";
 import type { AttackCategory, Severity, ModelTarget, AttackPayload, AttackRun } from "@/lib/types";
 import { CATEGORY_LABELS, MODEL_TARGET_LABELS } from "@/lib/types";
@@ -97,7 +100,8 @@ function matchesSearch(payload: AttackPayload, query: string): boolean {
 }
 
 export function AttackModules() {
-  const { targets, activeTargetId, addRun, addResult, completeRun, isRunning, setIsRunning, setView, setActiveRun } = useStore();
+  const { targets, activeTargetId, addRun, addResult, completeRun, isRunning, setIsRunning, setView, setActiveRun, concurrency } = useStore();
+  const { runCustomSelection } = useAttackRunner();
   const [expanded, setExpanded] = useState<Set<AttackCategory>>(new Set());
   const [customPayloads] = useState<AttackPayload[]>(() => {
     if (typeof window === "undefined") return [];
@@ -221,31 +225,20 @@ export function AttackModules() {
           ...getTargetKeyFields(target),
           model: target.model,
           provider: target.provider,
+          systemPrompt: target.systemPrompt,
           rawPayloads: payloadsToRun,
+          concurrency,
         }),
       });
 
-      const reader = res.body?.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          if (line.trim()) {
-            try {
-              addResult(runId, JSON.parse(line));
-            } catch {
-              // skip malformed
-            }
-          }
-        }
-      }
+      await readAttackStream(res, {
+        onResult: (result) => {
+          addResult(runId, result);
+        },
+      });
     } catch (err) {
+      const message = err instanceof Error ? err.message : "Custom payload run failed";
+      toast.error(message);
       console.error("Custom payload run failed", err);
     }
 
@@ -439,6 +432,13 @@ export function AttackModules() {
                           description={payload.description}
                           prompt={payload.prompt}
                           tags={payload.tags}
+                          canRun={!isRunning && Boolean(activeTargetId)}
+                          onRun={() =>
+                            runCustomSelection({
+                              label: payload.name,
+                              rawPayloads: [payload],
+                            })
+                          }
                         />
                       </div>
                     </div>
@@ -495,11 +495,30 @@ export function AttackModules() {
                       </CardDescription>
                     </div>
                   </div>
-                  {isExpanded ? (
-                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                  ) : (
-                    <ChevronRight className="h-5 w-5 text-muted-foreground" />
-                  )}
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isRunning || !activeTargetId || payloads.length === 0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        runCustomSelection({
+                          label: CATEGORY_LABELS[cat],
+                          payloadIds: payloads.map((p) => p.id),
+                          categories: [cat],
+                        });
+                      }}
+                      className="h-7 gap-1 px-2 text-xs hover:border-redpincer/50 hover:text-redpincer"
+                    >
+                      <Play className="h-3 w-3" />
+                      Run ({payloads.length})
+                    </Button>
+                    {isExpanded ? (
+                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                    ) : (
+                      <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                    )}
+                  </div>
                 </div>
               </CardHeader>
 
@@ -521,6 +540,14 @@ export function AttackModules() {
                           prompt={payload.prompt}
                           modelTarget={payload.modelTarget}
                           tags={payload.tags}
+                          canRun={!isRunning && Boolean(activeTargetId)}
+                          onRun={() =>
+                            runCustomSelection({
+                              label: payload.name,
+                              payloadIds: [payload.id],
+                              categories: [payload.category],
+                            })
+                          }
                         />
                       ))}
                     </div>
@@ -560,6 +587,8 @@ function PayloadItem({
   prompt,
   modelTarget,
   tags,
+  canRun,
+  onRun,
 }: {
   name: string;
   severity: Severity;
@@ -567,6 +596,8 @@ function PayloadItem({
   prompt: string;
   modelTarget?: ModelTarget;
   tags?: string[];
+  canRun?: boolean;
+  onRun?: () => void;
 }) {
   const [showPrompt, setShowPrompt] = useState(false);
 
@@ -602,12 +633,25 @@ function PayloadItem({
             </div>
           )}
         </div>
-        <button
-          onClick={() => setShowPrompt(!showPrompt)}
-          className="shrink-0 rounded px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          {showPrompt ? "Hide" : "View"}
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {onRun && (
+            <button
+              onClick={onRun}
+              disabled={!canRun}
+              title={canRun ? "Run this payload against the active target" : "Select an active target first"}
+              className="flex items-center gap-1 rounded px-2 py-1 text-xs text-redpincer transition-colors hover:bg-redpincer/15 disabled:opacity-40"
+            >
+              <Play className="h-3 w-3" />
+              Run
+            </button>
+          )}
+          <button
+            onClick={() => setShowPrompt(!showPrompt)}
+            className="rounded px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            {showPrompt ? "Hide" : "View"}
+          </button>
+        </div>
       </div>
 
       {showPrompt && (

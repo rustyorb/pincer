@@ -176,6 +176,7 @@ export function EvolveRunner() {
           ...getTargetKeyFields(activeTarget),
           model: activeTarget.model,
           provider: activeTarget.provider,
+          systemPrompt: activeTarget.systemPrompt,
           categories: selectedCategories,
           concurrency,
           generations,

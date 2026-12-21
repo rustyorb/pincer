@@ -23,6 +23,7 @@ import {
   LogOut,
   Settings,
   Keyboard,
+  MessageSquareCode,
 } from "lucide-react";
 
 interface NavItem {
@@ -53,6 +54,11 @@ export function Sidebar() {
           label: "Attack Modules",
           icon: Shield,
           badge: `${selectedCategories.length}/7`,
+        },
+        {
+          id: "playground",
+          label: "Playground",
+          icon: MessageSquareCode,
         },
         {
           id: "editor",
@@ -153,7 +159,7 @@ export function Sidebar() {
               RedPincer
             </span>
             <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
-              v0.4
+              v0.5
             </span>
           </div>
         </button>

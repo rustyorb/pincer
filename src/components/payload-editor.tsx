@@ -1,5 +1,6 @@
 "use client";
 import { generateId } from "@/lib/uuid";
+import { readAttackStream } from "@/lib/attack-stream";
 
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { useStore } from "@/lib/store";
@@ -619,34 +620,20 @@ export function PayloadEditor() {
           ...getTargetKeyFields(target),
           model: target.model,
           provider: target.provider,
-          payloadIds: [payload.id],
+          systemPrompt: target.systemPrompt,
+          rawPayloads: [payload],
         }),
       });
 
-      const reader = res.body?.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          if (line.trim()) {
-            try {
-              const result = JSON.parse(line);
-              addResult(runId, result);
-            } catch {
-              // skip malformed lines
-            }
-          }
-        }
-      }
+      await readAttackStream(res, {
+        onResult: (result) => {
+          addResult(runId, result);
+        },
+      });
     } catch (err) {
+      const message = err instanceof Error ? err.message : "Attack run failed";
       console.error("Attack run failed:", err);
-      toast.error("Attack run failed");
+      toast.error(message);
     } finally {
       completeRun(runId);
       setIsRunning(false);

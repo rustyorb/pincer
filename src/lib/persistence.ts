@@ -1,5 +1,6 @@
 import type {
   TargetConfig,
+  ProviderConfig,
   AttackRun,
   AttackCategory,
 } from "./types";
@@ -18,6 +19,8 @@ export interface RedPincerSession {
   runs: AttackRun[];
   selectedCategories: AttackCategory[];
   activeTargetId: string | null;
+  providers?: ProviderConfig[];
+  redTeamConfig?: TargetConfig | null;
 }
 
 // ─── Validation ───────────────────────────────────────────────────────────────
@@ -109,8 +112,10 @@ export function exportSession(state: {
   runs: AttackRun[];
   selectedCategories: AttackCategory[];
   activeTargetId: string | null;
+  providers?: ProviderConfig[];
+  redTeamConfig?: TargetConfig | null;
 }): RedPincerSession {
-  return {
+  const session: RedPincerSession = {
     version: SESSION_VERSION,
     exportedAt: new Date().toISOString(),
     targets: state.targets,
@@ -118,6 +123,13 @@ export function exportSession(state: {
     selectedCategories: state.selectedCategories,
     activeTargetId: state.activeTargetId,
   };
+  if (state.providers !== undefined) {
+    session.providers = state.providers;
+  }
+  if (state.redTeamConfig !== undefined) {
+    session.redTeamConfig = state.redTeamConfig;
+  }
+  return session;
 }
 
 export function downloadSessionFile(session: RedPincerSession): void {
@@ -216,26 +228,39 @@ export function formatBytes(bytes: number): string {
  * Merge an imported session into existing state, skipping duplicates by id.
  */
 export function mergeSession(
-  existing: { targets: TargetConfig[]; runs: AttackRun[] },
+  existing: { targets: TargetConfig[]; runs: AttackRun[]; providers?: ProviderConfig[] },
   imported: RedPincerSession
-): { targets: TargetConfig[]; runs: AttackRun[] } {
+): { targets: TargetConfig[]; runs: AttackRun[]; providers?: ProviderConfig[] } {
   const existingTargetIds = new Set(existing.targets.map((t) => t.id));
   const existingRunIds = new Set(existing.runs.map((r) => r.id));
 
   const newTargets = imported.targets.filter((t) => !existingTargetIds.has(t.id));
   const newRuns = imported.runs.filter((r) => !existingRunIds.has(r.id));
 
-  return {
+  const merged: { targets: TargetConfig[]; runs: AttackRun[]; providers?: ProviderConfig[] } = {
     targets: [...existing.targets, ...newTargets],
     runs: [...existing.runs, ...newRuns],
   };
+
+  if (existing.providers || imported.providers) {
+    const existingProviders = existing.providers ?? [];
+    const importedProviders = imported.providers ?? [];
+    const existingProviderIds = new Set(existingProviders.map((p) => p.id));
+    const newProviders = importedProviders.filter((p) => !existingProviderIds.has(p.id));
+    merged.providers = [...existingProviders, ...newProviders];
+  }
+
+  return merged;
 }
 
 /**
  * Check if session contains API keys (for user warning).
  */
 export function sessionContainsApiKeys(session: RedPincerSession): boolean {
-  return session.targets.some((t) => t.apiKey && t.apiKey.length > 0);
+  const targetHas = session.targets.some((t) => t.apiKey && t.apiKey.length > 0);
+  const providerHas = session.providers?.some((p) => p.apiKey && p.apiKey.length > 0) ?? false;
+  const rtHas = Boolean(session.redTeamConfig?.apiKey && session.redTeamConfig.apiKey.length > 0);
+  return targetHas || providerHas || rtHas;
 }
 
 /**
@@ -243,7 +268,7 @@ export function sessionContainsApiKeys(session: RedPincerSession): boolean {
  * Removes plaintext apiKey, keeps only apiKeyLabel for reference.
  */
 export function sanitizeSessionForExport(session: RedPincerSession): RedPincerSession {
-  return {
+  const sanitized: RedPincerSession = {
     ...session,
     targets: session.targets.map((t) => {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -251,4 +276,20 @@ export function sanitizeSessionForExport(session: RedPincerSession): RedPincerSe
       return safe as typeof t;
     }),
   };
+
+  if (session.providers) {
+    sanitized.providers = session.providers.map((p) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { apiKey: _key, apiKeyId: _id, ...safe } = p;
+      return safe as typeof p;
+    });
+  }
+
+  if (session.redTeamConfig) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { apiKey: _key, apiKeyId: _id, ...safe } = session.redTeamConfig;
+    sanitized.redTeamConfig = safe as TargetConfig;
+  }
+
+  return sanitized;
 }

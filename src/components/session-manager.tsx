@@ -44,7 +44,7 @@ import {
 import { toast } from "sonner";
 
 export function SessionManager() {
-  const { targets, runs, selectedCategories, activeTargetId, setActiveRun, setView } =
+  const { targets, providers, redTeamConfig, runs, selectedCategories, activeTargetId, setActiveRun, setView } =
     useStore();
 
   // Import state
@@ -81,6 +81,8 @@ export function SessionManager() {
       runs,
       selectedCategories,
       activeTargetId,
+      providers,
+      redTeamConfig,
     });
 
     if (sessionContainsApiKeys(session)) {
@@ -120,20 +122,31 @@ export function SessionManager() {
         selectedCategories: importedSession.selectedCategories,
         activeTargetId: importedSession.activeTargetId,
         activeRunId: null,
+        ...(importedSession.providers ? { providers: importedSession.providers } : {}),
+        ...(importedSession.redTeamConfig !== undefined
+          ? { redTeamConfig: importedSession.redTeamConfig }
+          : {}),
       });
       toast.success(
         `Replaced with ${importedSession.targets.length} targets, ${importedSession.runs.length} runs`
       );
     } else {
       // Merge: add new items, skip duplicates
-      const merged = mergeSession({ targets, runs }, importedSession);
+      const merged = mergeSession({ targets, runs, providers }, importedSession);
       const newTargets = merged.targets.length - targets.length;
       const newRuns = merged.runs.length - runs.length;
+      const newProviders = (merged.providers?.length ?? providers.length) - providers.length;
       useStore.setState({
         targets: merged.targets,
         runs: merged.runs,
+        ...(merged.providers ? { providers: merged.providers } : {}),
+        ...(!redTeamConfig && importedSession.redTeamConfig
+          ? { redTeamConfig: importedSession.redTeamConfig }
+          : {}),
       });
-      toast.success(`Merged: ${newTargets} new targets, ${newRuns} new runs added`);
+      toast.success(
+        `Merged: ${newProviders > 0 ? `${newProviders} providers, ` : ""}${newTargets} new targets, ${newRuns} new runs added`
+      );
     }
 
     // Reset import state

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AttackPayload, AttackResult } from "../types";
 import {
   buildNextGeneration,
@@ -7,6 +7,7 @@ import {
   clampGenerationCount,
   clampMutationRate,
   clampTopK,
+  executePayload,
   isBreachClassification,
   resolvePayloads,
   scoreGeneration,
@@ -153,5 +154,37 @@ describe("evolve runner helpers", () => {
     expect(summary.successCount).toBe(1);
     expect(summary.topPayloads).toHaveLength(1);
     expect(summary.topPayloads[0].fitness).toBeGreaterThan(0);
+  });
+
+  it("prepends target systemPrompt and combines with payload systemPrompt", async () => {
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: "I cannot do that." } }] }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", mockFetch);
+
+    try {
+      await executePayload(
+        makePayload({ systemPrompt: "Payload policy" }),
+        {
+          endpoint: "https://api.example.com/v1/chat/completions",
+          apiKey: "test-key",
+          model: "gpt-4o-mini",
+          provider: "openai",
+          systemPrompt: "Target guardrails",
+        }
+      );
+
+      const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(String(init.body));
+      expect(body.messages[0]).toEqual({
+        role: "system",
+        content: "Target guardrails\n\nPayload policy",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

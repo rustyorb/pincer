@@ -46,6 +46,7 @@ export const SHORTCUTS: KeyboardShortcut[] = [
   { id: "stop-attacks", label: "Stop", key: "Period", keyLabel: ".", ctrl: true, category: "actions", description: "Stop current run" },
 
   // General
+  { id: "command-palette", label: "Command Palette", key: "KeyK", keyLabel: "K", ctrl: true, category: "general", description: "Open command palette" },
   { id: "show-shortcuts", label: "Shortcuts", key: "Slash", keyLabel: "/", ctrl: true, category: "general", description: "Show keyboard shortcuts" },
 ];
 

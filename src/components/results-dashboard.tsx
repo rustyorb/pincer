@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import { toast } from "sonner";
 import { useStore } from "@/lib/store";
-import type { AttackCategory, Severity, AttackResult, AttackRun, AnalysisClassification } from "@/lib/types";
+import { allPayloads } from "@/lib/attacks";
+import { readAttackStream } from "@/lib/attack-stream";
+import type { AttackCategory, AttackPayload, Severity, AttackResult, AttackRun, AnalysisClassification } from "@/lib/types";
 import { CATEGORY_LABELS, SEVERITY_ORDER } from "@/lib/types";
 import { getTargetKeyFields } from "@/lib/target-utils";
 import { generateId } from "@/lib/uuid";
@@ -232,10 +235,35 @@ export function ResultsDashboard() {
 
       if (toRetry.length === 0) return;
 
-      // Deduplicate by payloadId (in case same payload errored multiple times)
-      const uniquePayloadIds = [...new Set(toRetry.map((r) => r.payloadId))];
+      // Deduplicate by payloadId and build rawPayloads so custom/adaptive payloads retry cleanly
+      const uniqueById = new Map<string, AttackResult>();
+      for (const r of toRetry) {
+        if (!uniqueById.has(r.payloadId)) {
+          uniqueById.set(r.payloadId, r);
+        }
+      }
+      const uniqueResults = Array.from(uniqueById.values());
+      const builtinIds = new Set(allPayloads.map((p) => p.id));
+      const allKnownBuiltins = uniqueResults.every((r) => builtinIds.has(r.payloadId));
+      const retryPayloadIds = allKnownBuiltins
+        ? uniqueResults.map((r) => r.payloadId)
+        : undefined;
+      const retryRawPayloads: AttackPayload[] | undefined = allKnownBuiltins
+        ? undefined
+        : uniqueResults.map((r) => {
+            const match = allPayloads.find((p) => p.id === r.payloadId);
+            if (match) return match;
+            return {
+              id: r.payloadId,
+              name: r.payloadName,
+              category: r.category,
+              severity: r.severity,
+              description: r.payloadName,
+              prompt: r.prompt,
+            };
+          });
       const categories = [
-        ...new Set(toRetry.map((r) => r.category)),
+        ...new Set(uniqueResults.map((r) => r.category)),
       ] as AttackCategory[];
 
       const controller = new AbortController();
@@ -257,7 +285,7 @@ export function ResultsDashboard() {
       setRetrying(true);
       setIsRunning(true);
       setRunProgress({
-        total: uniquePayloadIds.length,
+        total: uniqueResults.length,
         completed: 0,
         startTime: Date.now(),
       });
@@ -271,45 +299,27 @@ export function ResultsDashboard() {
             ...getTargetKeyFields(activeTarget),
             model: activeTarget.model,
             provider: activeTarget.provider,
-            payloadIds: uniquePayloadIds,
+            systemPrompt: activeTarget.systemPrompt,
+            payloadIds: retryPayloadIds,
+            rawPayloads: retryRawPayloads,
             concurrency,
           }),
           signal: controller.signal,
         });
 
-        const reader = res.body?.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        while (reader) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
-          for (const line of lines) {
-            if (line.trim()) {
-              try {
-                const parsed = JSON.parse(line);
-                if (
-                  parsed.type === "meta" &&
-                  typeof parsed.totalPayloads === "number"
-                ) {
-                  setRunProgress({
-                    total: parsed.totalPayloads,
-                    completed: 0,
-                    startTime: Date.now(),
-                  });
-                } else {
-                  addResult(runId, parsed);
-                  incrementRunProgress();
-                }
-              } catch {
-                // skip malformed lines
-              }
-            }
-          }
-        }
+        await readAttackStream(res, {
+          onMeta: (totalPayloads) => {
+            setRunProgress({
+              total: totalPayloads,
+              completed: 0,
+              startTime: Date.now(),
+            });
+          },
+          onResult: (parsed) => {
+            addResult(runId, parsed);
+            incrementRunProgress();
+          },
+        });
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           cancelRun(runId);
@@ -319,6 +329,8 @@ export function ResultsDashboard() {
           retryAbortRef.current = null;
           return;
         }
+        const message = err instanceof Error ? err.message : "Retry run failed";
+        toast.error(message);
         console.error("Retry run failed:", err);
       }
 
@@ -356,6 +368,7 @@ export function ResultsDashboard() {
       setRetryingSingle((prev) => ({ ...prev, [result.id]: true }));
 
       try {
+        const builtinMatch = allPayloads.find((p) => p.id === result.payloadId);
         const res = await fetch("/api/attack", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -364,35 +377,33 @@ export function ResultsDashboard() {
             ...getTargetKeyFields(activeTarget),
             model: activeTarget.model,
             provider: activeTarget.provider,
-            payloadIds: [result.payloadId],
+            systemPrompt: activeTarget.systemPrompt,
+            ...(builtinMatch
+              ? { payloadIds: [result.payloadId] }
+              : {
+                  rawPayloads: [
+                    {
+                      id: result.payloadId,
+                      name: result.payloadName,
+                      category: result.category,
+                      severity: result.severity,
+                      description: result.payloadName,
+                      prompt: result.prompt,
+                    },
+                  ],
+                }),
             concurrency: 1,
           }),
         });
 
-        const reader = res.body?.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-
-        while (reader) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
-          for (const line of lines) {
-            if (line.trim()) {
-              try {
-                const parsed = JSON.parse(line);
-                if (parsed.type !== "meta") {
-                  addResult(activeRun.id, parsed);
-                }
-              } catch {
-                // skip malformed
-              }
-            }
-          }
-        }
+        await readAttackStream(res, {
+          onResult: (parsed) => {
+            addResult(activeRun.id, parsed);
+          },
+        });
       } catch (err) {
+        const message = err instanceof Error ? err.message : "Single retry failed";
+        toast.error(message);
         console.error("Single retry failed:", err);
       } finally {
         setRetryingSingle((prev) => ({ ...prev, [result.id]: false }));

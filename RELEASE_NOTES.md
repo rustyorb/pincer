@@ -1,3 +1,23 @@
+# RedPincer v0.5.0
+
+## What's New
+
+### 5 Bug Fixes
+- **Shared NDJSON stream parser** — Stops `{ type: "meta" }` lines from corrupting results in Compare, Regression, Adaptive, Attack Modules, and Payload Editor, flushes trailing lines cleanly, and fixes the Comparison progress bar to show real percentages.
+- **Custom & adaptive payload runs/retries fixed** — Payload Editor's "Test Against Target" and Results Dashboard retries now send `rawPayloads` when a payload isn't part of the built-in library.
+- **Persistent custom Attack Chains** — Custom chains now save to `localStorage` (`redpincer-custom-chains`) instead of disappearing on view switch or page reload.
+- **Untested & local targets enabled in Compare / Regression + Concurrency honored** — Targets no longer vanish if you haven't clicked Test yet, and Compare, Regression, and Adaptive now honor your configured concurrency setting.
+- **Provider sync & full session portability** — Editing a provider's key or endpoint now syncs to linked targets and your Red Team LLM automatically, and session export/import now preserves providers and Red Team config (still stripping keys safely).
+
+### 5 New Features
+- **Target System Prompt / Guardrails** — Attach optional system prompts to targets (editable inline in Settings) and test real wrapped apps across Attack, Chain, Evolve, and Playground runs.
+- **Interactive Red Team Playground (`POST /api/probe`)** — Multi-turn chat sandbox with live heuristic grading on every turn, 20 obfuscation transforms, live system prompt override, quick-load library, and 1-click save to Custom Payloads.
+- **Command Palette (`Ctrl+K` / `⌘K`)** — Jump to any of the 14 views, switch active targets, trigger runs, add providers, or switch themes without touching the mouse.
+- **Quick-Run Presets & One-Click Payload/Category Runs** — Run **Smoke Test**, **Critical Only**, **OWASP Core**, or **Full Suite** right from the top bar, or launch any single payload/category directly from Attack Modules.
+- **Local Server Auto-Discovery & Test All Providers** — Click **Scan Local Servers** to auto-detect Ollama, LM Studio, vLLM, llama.cpp/LocalAI, Jan, KoboldCpp, and Text Gen WebUI on standard ports, and click **Test All** to ping every configured provider at once.
+
+---
+
 # RedPincer v0.4.0
 
 ## What's New

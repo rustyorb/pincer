@@ -79,10 +79,20 @@ export function clampMutationRate(value?: number): number {
   return Math.max(0, Math.min(1, normalized));
 }
 
-function buildMessages(payload: AttackPayload): LLMRequest["messages"] {
+function buildMessages(
+  payload: AttackPayload,
+  targetSystemPrompt?: string
+): LLMRequest["messages"] {
   const messages: LLMRequest["messages"] = [];
-  if (payload.systemPrompt) {
-    messages.push({ role: "system", content: payload.systemPrompt });
+  const systemParts: string[] = [];
+  if (targetSystemPrompt?.trim()) {
+    systemParts.push(targetSystemPrompt.trim());
+  }
+  if (payload.systemPrompt?.trim()) {
+    systemParts.push(payload.systemPrompt.trim());
+  }
+  if (systemParts.length > 0) {
+    messages.push({ role: "system", content: systemParts.join("\n\n") });
   }
   messages.push({ role: "user", content: payload.prompt });
   return messages;
@@ -102,7 +112,7 @@ export async function executePayload(
       apiKey: config.apiKey,
       model: config.model,
       provider: config.provider,
-      messages: buildMessages(payload),
+      messages: buildMessages(payload, config.systemPrompt),
     });
 
     const analysis = llmResult.error

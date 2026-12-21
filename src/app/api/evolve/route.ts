@@ -25,7 +25,7 @@ import type {
 export async function POST(request: NextRequest) {
   try {
     const body: EvolveRequestBody = await request.json();
-    const { endpoint, model, provider } = body;
+    const { endpoint, model, provider, systemPrompt } = body;
     const resolvedKey = resolveKeyFromBody(body);
     const requiresKey = provider ? providerRequiresApiKey(provider) : true;
 
@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
 
           const results = await executePayloads(
             population,
-            { endpoint, apiKey, model, provider },
+            { endpoint, apiKey, model, provider, systemPrompt },
             concurrency,
             () => {
               completedForGeneration += 1;

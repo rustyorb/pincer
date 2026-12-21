@@ -388,6 +388,12 @@ const TRANSFORMS: Record<VariantType, (text: string) => string> = {
 // Public API
 // ---------------------------------------------------------------------------
 
+/** Apply a single variant transformation directly to raw prompt text. */
+export function transformPrompt(text: string, variantType: VariantType): string {
+  const transform = TRANSFORMS[variantType];
+  return transform(text);
+}
+
 /** Generate a specific variant of a payload. */
 export function generateVariant(
   payload: AttackPayload,

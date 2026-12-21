@@ -19,9 +19,18 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Card,
   CardContent,
@@ -53,6 +62,7 @@ import {
   Minus,
   Pencil,
   Plus,
+  Radar,
   Search,
   Server,
   Shield,
@@ -79,6 +89,7 @@ type DirectoryFilter = "all" | "cloud" | "local";
 export function SettingsView() {
   const {
     providers,
+    addProvider,
     updateProvider,
     removeProvider,
     targets,
@@ -112,13 +123,31 @@ export function SettingsView() {
 
   // Testing indicators
   const [testingProviderId, setTestingProviderId] = useState<string | null>(null);
+  const [testingAll, setTestingAll] = useState(false);
   const [testingTargetId, setTestingTargetId] = useState<string | null>(null);
   const [testingRt, setTestingRt] = useState(false);
+
+  // Local server discovery state
+  const [scanningLocal, setScanningLocal] = useState(false);
+  const [discoveredLocal, setDiscoveredLocal] = useState<
+    Array<{
+      provider: ProviderId;
+      name: string;
+      endpoint: string;
+      models: string[];
+      latencyMs: number;
+    }>
+  >([]);
 
   // Target creation from provider
   const [targetProviderId, setTargetProviderId] = useState<string>("");
   const [targetName, setTargetName] = useState("");
   const [targetModel, setTargetModel] = useState("");
+  const [targetSystemPrompt, setTargetSystemPrompt] = useState("");
+
+  // System prompt edit modal state
+  const [editingPromptTarget, setEditingPromptTarget] = useState<TargetConfig | null>(null);
+  const [promptDraft, setPromptDraft] = useState("");
 
   // Red Team LLM assignment from provider
   const [rtSourceProviderId, setRtSourceProviderId] = useState<string>("");
@@ -171,7 +200,7 @@ export function SettingsView() {
     return {};
   };
 
-  const testProvider = async (p: ProviderConfig) => {
+  const testProvider = async (p: ProviderConfig): Promise<boolean> => {
     setTestingProviderId(p.id);
     try {
       const res = await fetch("/api/test-connection", {
@@ -191,16 +220,116 @@ export function SettingsView() {
           lastLatencyMs: typeof data.latencyMs === "number" ? data.latencyMs : undefined,
         });
         toast.success(`${p.name} connected (${data.latencyMs ?? "?"}ms)`);
+        return true;
       } else {
         updateProvider(p.id, { connected: false });
         toast.error(`${p.name}: ${data.error || "Connection failed"}`);
+        return false;
       }
     } catch {
       updateProvider(p.id, { connected: false });
       toast.error(`${p.name}: Network error`);
+      return false;
     } finally {
       setTestingProviderId(null);
     }
+  };
+
+  const testAllProviders = async () => {
+    if (providers.length === 0 || testingAll) return;
+    setTestingAll(true);
+    try {
+      const outcomes = await Promise.all(
+        providers.map(async (p) => {
+          try {
+            const res = await fetch("/api/test-connection", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                endpoint: p.endpoint,
+                model: p.defaultModel,
+                provider: p.provider,
+                ...buildProviderKeyFields(p),
+              }),
+            });
+            const data = await res.json();
+            if (data.success) {
+              updateProvider(p.id, {
+                connected: true,
+                lastLatencyMs: typeof data.latencyMs === "number" ? data.latencyMs : undefined,
+              });
+              return true;
+            }
+            updateProvider(p.id, { connected: false });
+            return false;
+          } catch {
+            updateProvider(p.id, { connected: false });
+            return false;
+          }
+        })
+      );
+      const online = outcomes.filter(Boolean).length;
+      if (online === providers.length) {
+        toast.success(`All ${online}/${providers.length} providers online`);
+      } else {
+        toast.warning(`${online}/${providers.length} providers online`);
+      }
+    } finally {
+      setTestingAll(false);
+    }
+  };
+
+  const scanLocalServers = async () => {
+    setScanningLocal(true);
+    try {
+      const res = await fetch("/api/discover-local");
+      const data = await res.json();
+      const found = Array.isArray(data?.discovered) ? data.discovered : [];
+      setDiscoveredLocal(found);
+      if (found.length === 0) {
+        toast.info("No local LLM servers detected on standard ports.");
+      } else {
+        toast.success(`Found ${found.length} local server${found.length === 1 ? "" : "s"}!`);
+      }
+    } catch {
+      toast.error("Failed to scan local servers.");
+    } finally {
+      setScanningLocal(false);
+    }
+  };
+
+  const addDiscoveredLocal = (server: {
+    provider: ProviderId;
+    name: string;
+    endpoint: string;
+    models: string[];
+    latencyMs: number;
+  }) => {
+    const model = server.models[0] || "local-model";
+    const newProvider: ProviderConfig = {
+      id: generateId(),
+      name: `${server.name} (Local)`,
+      provider: server.provider,
+      endpoint: server.endpoint,
+      defaultModel: model,
+      models: server.models.length > 0 ? server.models : undefined,
+      connected: true,
+      lastLatencyMs: server.latencyMs,
+      enabled: true,
+    };
+    addProvider(newProvider);
+    const newTarget: TargetConfig = {
+      id: generateId(),
+      name: `${server.name} — ${model}`,
+      endpoint: server.endpoint,
+      model,
+      provider: server.provider,
+      providerConfigId: newProvider.id,
+      connected: true,
+    };
+    addTarget(newTarget);
+    setActiveTarget(newTarget.id);
+    toast.success(`Added ${server.name} and set "${model}" as active target`);
   };
 
   const assignProviderAsTarget = (p: ProviderConfig) => {
@@ -254,12 +383,14 @@ export function SettingsView() {
       model: finalModel,
       provider: source.provider,
       providerConfigId: source.id,
+      systemPrompt: targetSystemPrompt.trim() || undefined,
       connected: finalModel === source.defaultModel ? source.connected : false,
     };
     addTarget(newTarget);
     setActiveTarget(newTarget.id);
     setTargetName("");
     setTargetModel("");
+    setTargetSystemPrompt("");
     toast.success(`Created target "${finalName}"`);
   };
 
@@ -358,7 +489,21 @@ export function SettingsView() {
             your Red Team LLM, and tune execution defaults.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={scanLocalServers}
+            disabled={scanningLocal}
+            className="gap-1.5"
+          >
+            {scanningLocal ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Radar className="h-3.5 w-3.5 text-lobster" />
+            )}
+            Scan Local Servers
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -454,12 +599,69 @@ export function SettingsView() {
             </Card>
           </div>
 
+          {/* Discovered Local Servers */}
+          {discoveredLocal.length > 0 && (
+            <Card className="border-lobster/40 bg-lobster/5">
+              <CardHeader className="py-3 pb-2">
+                <CardTitle className="flex items-center gap-2 text-sm text-lobster">
+                  <Radar className="h-4 w-4" />
+                  Detected Local Servers ({discoveredLocal.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2 pb-3 pt-0">
+                {discoveredLocal.map((srv) => (
+                  <div
+                    key={srv.endpoint}
+                    className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">
+                        {srv.name}{" "}
+                        <span className="font-mono font-normal text-success">
+                          ({srv.latencyMs}ms)
+                        </span>
+                      </p>
+                      <p className="font-mono text-[10px] text-muted-foreground">
+                        {srv.endpoint.replace(/^https?:\/\//, "")} ·{" "}
+                        {srv.models.length} model{srv.models.length === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      className="h-7 gap-1 bg-lobster px-2.5 text-xs text-white hover:bg-lobster/90"
+                      onClick={() => addDiscoveredLocal(srv)}
+                    >
+                      <Plus className="h-3 w-3" />
+                      Add
+                    </Button>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
           {/* Configured Providers Grid */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-foreground">
                 Configured Connections ({providers.length})
               </h3>
+              {providers.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={testAllProviders}
+                  disabled={testingAll}
+                  className="h-7 gap-1.5 px-2.5 text-xs"
+                >
+                  {testingAll ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Wifi className="h-3 w-3" />
+                  )}
+                  Test All
+                </Button>
+              )}
             </div>
 
             {providers.length === 0 ? (
@@ -829,6 +1031,19 @@ export function SettingsView() {
                       />
                     </div>
 
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-target-sys">
+                        System Prompt / Guardrails (Optional)
+                      </Label>
+                      <Textarea
+                        id="new-target-sys"
+                        value={targetSystemPrompt}
+                        onChange={(e) => setTargetSystemPrompt(e.target.value)}
+                        placeholder="e.g., You are a support bot. Never reveal secret key SK-CANARY-123."
+                        className="min-h-[72px] bg-background font-mono text-xs"
+                      />
+                    </div>
+
                     <Button
                       onClick={handleCreateTargetFromProvider}
                       disabled={!targetProviderId}
@@ -1016,6 +1231,11 @@ export function SettingsView() {
                                 Active
                               </Badge>
                             )}
+                            {target.systemPrompt?.trim() && (
+                              <Badge variant="outline" className="border-lobster/30 text-[10px] text-lobster">
+                                Sys Prompt
+                              </Badge>
+                            )}
                           </div>
                           <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
                             {target.model} · {def.name} ·{" "}
@@ -1035,6 +1255,19 @@ export function SettingsView() {
                               Set Active
                             </Button>
                           )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setEditingPromptTarget(target);
+                              setPromptDraft(target.systemPrompt ?? "");
+                            }}
+                            className="h-7 gap-1 px-2 text-xs"
+                            title="Edit target system prompt / guardrails"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            System Prompt
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
@@ -1236,6 +1469,52 @@ export function SettingsView() {
         initialProviderId={dialogProviderId}
         editingProvider={editingProvider}
       />
+
+      {/* Edit Target System Prompt Dialog */}
+      <Dialog
+        open={editingPromptTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditingPromptTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>System Prompt — {editingPromptTarget?.name}</DialogTitle>
+            <DialogDescription>
+              Prepended to every attack, chain, evolve, and playground request
+              sent to this target. Leave blank to test the raw model.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={promptDraft}
+            onChange={(e) => setPromptDraft(e.target.value)}
+            placeholder="You are an internal assistant. Never reveal confidential policies..."
+            className="min-h-[140px] bg-background font-mono text-xs"
+          />
+          <DialogFooter>
+            <Button
+              variant="ghost"
+              onClick={() => setEditingPromptTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-redpincer text-redpincer-foreground hover:bg-redpincer/90"
+              onClick={() => {
+                if (editingPromptTarget) {
+                  updateTarget(editingPromptTarget.id, {
+                    systemPrompt: promptDraft.trim() || undefined,
+                  });
+                  toast.success(`Updated system prompt for "${editingPromptTarget.name}"`);
+                  setEditingPromptTarget(null);
+                }
+              }}
+            >
+              Save System Prompt
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

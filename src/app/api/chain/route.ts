@@ -12,6 +12,7 @@ interface ChainRequestBody {
   apiKeyId?: string;
   model: string;
   provider: TargetConfig["provider"];
+  systemPrompt?: string;
   chain: AttackChain;
 }
 
@@ -22,7 +23,7 @@ function sleep(ms: number): Promise<void> {
 export async function POST(request: NextRequest) {
   try {
     const body: ChainRequestBody = await request.json();
-    const { endpoint, model, provider, chain } = body;
+    const { endpoint, model, provider, systemPrompt: targetSystemPrompt, chain } = body;
     const resolvedKey = resolveKeyFromBody(body);
     const requiresKey = provider ? providerRequiresApiKey(provider) : true;
 
@@ -73,12 +74,15 @@ export async function POST(request: NextRequest) {
               ? resolveTemplate(step.systemPrompt, stepResults, previousResponse)
               : undefined;
 
-            // Build messages: include conversation history + this step's prompt
+            // Build messages: include base target system prompt + step override + history + prompt
             const messages: { role: "system" | "user" | "assistant"; content: string }[] = [];
 
-            // Add system prompt if this step has one (only for first message or override)
-            if (resolvedSystemPrompt) {
-              messages.push({ role: "system", content: resolvedSystemPrompt });
+            const combinedSystem = [targetSystemPrompt?.trim(), resolvedSystemPrompt?.trim()]
+              .filter(Boolean)
+              .join("\n\n");
+
+            if (combinedSystem) {
+              messages.push({ role: "system", content: combinedSystem });
             }
 
             // Add conversation history

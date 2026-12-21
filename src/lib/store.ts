@@ -8,7 +8,7 @@ import type {
   AttackResult,
 } from "./types";
 
-export type ViewName = "config" | "attacks" | "results" | "reports" | "chains" | "session" | "editor" | "comparison" | "adaptive" | "evolve" | "heatmap" | "regression" | "scoring";
+export type ViewName = "config" | "attacks" | "playground" | "results" | "reports" | "chains" | "session" | "editor" | "comparison" | "adaptive" | "evolve" | "heatmap" | "regression" | "scoring";
 
 export type SettingsTab = "providers" | "targets" | "general";
 
@@ -73,11 +73,30 @@ export const useStore = create<AppState>()(
       addProvider: (provider) =>
         set((state) => ({ providers: [...state.providers, provider] })),
       updateProvider: (id, updates) =>
-        set((state) => ({
-          providers: state.providers.map((p) =>
-            p.id === id ? { ...p, ...updates } : p
-          ),
-        })),
+        set((state) => {
+          const syncedUpdates: Partial<TargetConfig> = {};
+          if (updates.endpoint !== undefined) syncedUpdates.endpoint = updates.endpoint;
+          if (updates.provider !== undefined) syncedUpdates.provider = updates.provider;
+          if (updates.apiKey !== undefined) syncedUpdates.apiKey = updates.apiKey;
+          if (updates.apiKeyId !== undefined) syncedUpdates.apiKeyId = updates.apiKeyId;
+          if (updates.apiKeyLabel !== undefined) syncedUpdates.apiKeyLabel = updates.apiKeyLabel;
+          const hasSyncedFields = Object.keys(syncedUpdates).length > 0;
+
+          return {
+            providers: state.providers.map((p) =>
+              p.id === id ? { ...p, ...updates } : p
+            ),
+            targets: hasSyncedFields
+              ? state.targets.map((t) =>
+                  t.providerConfigId === id ? { ...t, ...syncedUpdates } : t
+                )
+              : state.targets,
+            redTeamConfig:
+              hasSyncedFields && state.redTeamConfig?.providerConfigId === id
+                ? { ...state.redTeamConfig, ...syncedUpdates }
+                : state.redTeamConfig,
+          };
+        }),
       removeProvider: (id) =>
         set((state) => ({
           providers: state.providers.filter((p) => p.id !== id),

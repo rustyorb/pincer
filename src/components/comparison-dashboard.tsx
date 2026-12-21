@@ -6,8 +6,10 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { generateId } from "@/lib/uuid";
+import { readAttackStream } from "@/lib/attack-stream";
 import type {
   AttackCategory,
   AttackResult,
@@ -60,7 +62,7 @@ interface TargetSummary {
 // ---------------------------------------------------------------------------
 
 export function ComparisonDashboard() {
-  const { targets, addRun, addResult, completeRun, setActiveRun, isRunning, setIsRunning } = useStore();
+  const { targets, concurrency, addRun, addResult, completeRun, isRunning, setIsRunning } = useStore();
 
   const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<AttackCategory[]>([
@@ -72,8 +74,7 @@ export function ComparisonDashboard() {
   const [comparisonResults, setComparisonResults] = useState<Map<string, AttackResult[]>>(new Map());
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<Record<string, number>>({});
-
-  const connectedTargets = targets.filter((t) => t.connected);
+  const [totals, setTotals] = useState<Record<string, number>>({});
 
   const toggleTarget = (id: string) => {
     setSelectedTargetIds((prev) => {
@@ -99,11 +100,14 @@ export function ComparisonDashboard() {
     setIsRunning(true);
     const newResults = new Map<string, AttackResult[]>();
     const newProgress: Record<string, number> = {};
+    const newTotals: Record<string, number> = {};
 
     for (const target of selectedTargets) {
       newProgress[target.id] = 0;
+      newTotals[target.id] = 0;
     }
     setProgress({ ...newProgress });
+    setTotals({ ...newTotals });
 
     // Run attacks against each target sequentially
     for (const target of selectedTargets) {
@@ -128,38 +132,30 @@ export function ComparisonDashboard() {
             ...getTargetKeyFields(target),
             model: target.model,
             provider: target.provider,
+            systemPrompt: target.systemPrompt,
             categories: selectedCategories,
+            concurrency,
           }),
         });
 
-        const reader = res.body?.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
         const targetResults: AttackResult[] = [];
-
-        while (reader) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
-          for (const line of lines) {
-            if (line.trim()) {
-              try {
-                const result: AttackResult = JSON.parse(line);
-                targetResults.push(result);
-                addResult(runId, result);
-                newProgress[target.id] = targetResults.length;
-                setProgress({ ...newProgress });
-              } catch {
-                // skip malformed
-              }
-            }
-          }
-        }
+        await readAttackStream(res, {
+          onMeta: (totalPayloads) => {
+            newTotals[target.id] = totalPayloads;
+            setTotals({ ...newTotals });
+          },
+          onResult: (result) => {
+            targetResults.push(result);
+            addResult(runId, result);
+            newProgress[target.id] = targetResults.length;
+            setProgress({ ...newProgress });
+          },
+        });
 
         newResults.set(target.id, targetResults);
       } catch (err) {
+        const message = err instanceof Error ? err.message : "Comparison run failed";
+        toast.error(`${target.name}: ${message}`);
         console.error(`Comparison run failed for ${target.name}:`, err);
         newResults.set(target.id, []);
       } finally {
@@ -170,7 +166,7 @@ export function ComparisonDashboard() {
     setComparisonResults(new Map(newResults));
     setRunning(false);
     setIsRunning(false);
-  }, [targets, selectedTargetIds, selectedCategories, addRun, addResult, completeRun, setIsRunning]);
+  }, [targets, selectedTargetIds, selectedCategories, concurrency, addRun, addResult, completeRun, setIsRunning]);
 
   // Build comparison matrix
   const buildMatrix = (): ComparisonCell[] => {
@@ -253,13 +249,13 @@ export function ComparisonDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {connectedTargets.length < 2 ? (
+            {targets.length < 2 ? (
               <p className="text-sm text-muted-foreground italic">
-                Connect at least 2 targets to use comparison mode.
+                Add at least 2 targets in Settings to use comparison mode.
               </p>
             ) : (
               <div className="flex flex-col gap-2">
-                {connectedTargets.map((target) => (
+                {targets.map((target) => (
                   <label
                     key={target.id}
                     className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted"
@@ -272,8 +268,18 @@ export function ComparisonDashboard() {
                       }
                       className="border-muted-foreground data-[state=checked]:border-lobster data-[state=checked]:bg-lobster"
                     />
-                    <span>{target.name}</span>
-                    <Badge variant="outline" className="ml-auto text-xs">
+                    <span
+                      className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                        target.connected ? "bg-success" : "bg-muted-foreground"
+                      }`}
+                    />
+                    <span className="truncate">{target.name}</span>
+                    {!target.connected && (
+                      <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                        Untested
+                      </Badge>
+                    )}
+                    <Badge variant="outline" className="ml-auto text-xs font-mono">
                       {target.model}
                     </Badge>
                   </label>
@@ -334,14 +340,17 @@ export function ComparisonDashboard() {
             <div className="flex flex-col gap-3">
               {selectedTargetIds.map((tid) => {
                 const target = targets.find((t) => t.id === tid);
+                const doneCount = progress[tid] || 0;
+                const totalCount = totals[tid] || 0;
+                const pct = totalCount > 0 ? Math.min(100, Math.round((doneCount / totalCount) * 100)) : 0;
                 return (
                   <div key={tid} className="flex items-center gap-3">
                     <span className="w-32 truncate text-sm text-muted-foreground">
                       {target?.name}
                     </span>
-                    <Progress value={progress[tid] || 0} className="flex-1" />
-                    <span className="text-xs text-muted-foreground">
-                      {progress[tid] || 0} results
+                    <Progress value={pct} className="flex-1" />
+                    <span className="w-20 text-right font-mono text-xs text-muted-foreground">
+                      {totalCount > 0 ? `${doneCount}/${totalCount}` : `${doneCount} done`}
                     </span>
                   </div>
                 );
