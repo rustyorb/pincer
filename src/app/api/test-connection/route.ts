@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sendLLMRequest } from "@/lib/llm-client";
 import type { TargetConfig } from "@/lib/types";
 import { resolveKeyFromBody } from "@/lib/resolve-key";
+import { providerRequiresApiKey } from "@/lib/providers";
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,9 +16,11 @@ export async function POST(request: NextRequest) {
     const { endpoint, model, provider } = body;
     const apiKey = resolveKeyFromBody(body);
 
-    if (!endpoint || !model || !provider || (provider !== "custom" && !apiKey)) {
+    const requiresKey = providerRequiresApiKey(provider);
+
+    if (!endpoint || !model || !provider || (requiresKey && !apiKey)) {
       return NextResponse.json(
-        { success: false, error: "Missing required fields: endpoint, apiKey, model, provider" },
+        { success: false, error: requiresKey ? "Missing required fields: endpoint, apiKey, model, provider" : "Missing required fields: endpoint, model, provider" },
         { status: 400 }
       );
     }

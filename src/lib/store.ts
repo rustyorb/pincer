@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
   TargetConfig,
+  ProviderConfig,
   AttackCategory,
   AttackRun,
   AttackResult,
@@ -9,7 +10,15 @@ import type {
 
 export type ViewName = "config" | "attacks" | "results" | "reports" | "chains" | "session" | "editor" | "comparison" | "adaptive" | "evolve" | "heatmap" | "regression" | "scoring";
 
+export type SettingsTab = "providers" | "targets" | "general";
+
 interface AppState {
+  // Configured AI Providers (Cloud & Local)
+  providers: ProviderConfig[];
+  addProvider: (provider: ProviderConfig) => void;
+  updateProvider: (id: string, updates: Partial<ProviderConfig>) => void;
+  removeProvider: (id: string) => void;
+
   // Targets
   targets: TargetConfig[];
   activeTargetId: string | null;
@@ -50,6 +59,8 @@ interface AppState {
   // UI state (not persisted)
   view: ViewName;
   setView: (view: ViewName) => void;
+  settingsTab: SettingsTab;
+  setSettingsTab: (tab: SettingsTab) => void;
   isRunning: boolean;
   setIsRunning: (running: boolean) => void;
 }
@@ -57,6 +68,21 @@ interface AppState {
 export const useStore = create<AppState>()(
   persist(
     (set) => ({
+      // Configured AI Providers
+      providers: [],
+      addProvider: (provider) =>
+        set((state) => ({ providers: [...state.providers, provider] })),
+      updateProvider: (id, updates) =>
+        set((state) => ({
+          providers: state.providers.map((p) =>
+            p.id === id ? { ...p, ...updates } : p
+          ),
+        })),
+      removeProvider: (id) =>
+        set((state) => ({
+          providers: state.providers.filter((p) => p.id !== id),
+        })),
+
       // Targets
       targets: [],
       activeTargetId: null,
@@ -147,12 +173,20 @@ export const useStore = create<AppState>()(
       // UI state
       view: "config",
       setView: (view) => set({ view }),
+      settingsTab: "providers",
+      setSettingsTab: (tab) => set({ settingsTab: tab }),
       isRunning: false,
       setIsRunning: (running) => set({ isRunning: running }),
     }),
     {
       name: "redpincer-state",
       partialize: (state) => ({
+        // Strip plaintext apiKey from persisted providers — only persist apiKeyId + apiKeyLabel
+        providers: state.providers.map((p) => {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { apiKey: _key, ...safe } = p;
+          return safe;
+        }),
         // Strip plaintext apiKey from persisted targets — only persist apiKeyId + apiKeyLabel
         targets: state.targets.map((t) => {
           // eslint-disable-next-line @typescript-eslint/no-unused-vars

@@ -17,7 +17,7 @@ npm run lint     # ESLint (v9 flat config)
 
 Docker: `docker build -t redpincer . && docker run -p 3000:3000 redpincer`
 
-**Testing:** Vitest + jsdom. Run `npm test` (single run), `npm run test:watch` (watch mode), `npm run test:coverage` (with coverage). Tests live in `src/lib/__tests__/` (14 test files, 357 tests). Vitest globals are enabled — `describe`/`it`/`expect` need no imports. Coverage tracks `src/lib/**/*.ts` excluding `src/lib/attacks/**`. Use `npm ci` (not `npm install`) to respect the lockfile.
+**Testing:** Vitest + jsdom. Run `npm test` (single run), `npm run test:watch` (watch mode), `npm run test:coverage` (with coverage). Tests live in `src/lib/__tests__/` (17 test files, 383 tests) with `setup.ts` shimming `localStorage` for Node 25/26+. Vitest globals are enabled — `describe`/`it`/`expect` need no imports. Coverage tracks `src/lib/**/*.ts` excluding `src/lib/attacks/**`. Use `npm ci` (not `npm install`) to respect the lockfile.
 
 ## Architecture
 
@@ -27,8 +27,8 @@ Docker: `docker build -t redpincer . && docker run -p 3000:3000 redpincer`
 
 ### Data Flow
 
-1. User configures LLM target (endpoint, API key, model, provider) in `TargetConfig`
-2. User selects attack categories/payloads and hits RUN
+1. User configures cloud or local AI providers in **Settings** (`SettingsView` / `ProviderDialog`), then assigns targets and Red Team LLM
+2. User selects attack categories/payloads and hits **Run Attack** in `TopBar` (via `useAttackRunner`)
 3. `POST /api/attack` streams NDJSON — one `AttackResult` per payload
 4. Each result includes heuristic `AnalysisResult` (pattern-matching, no LLM grading)
 5. Results stored in Zustand → persisted to localStorage (`"redpincer-state"`)
@@ -37,9 +37,11 @@ Docker: `docker build -t redpincer . && docker run -p 3000:3000 redpincer`
 
 | Module | Purpose |
 |---|---|
-| `src/lib/store.ts` | Zustand store (`useStore` hook) with persist middleware. Persisted via `partialize`: targets, activeTargetId, selectedCategories, runs, activeRunId, concurrency. NOT persisted: view, isRunning. |
-| `src/lib/types.ts` | All TypeScript interfaces and enums. Core types: `TargetConfig`, `AttackPayload`, `AttackResult`, `AnalysisResult`, `AttackRun`, `AttackChain` |
-| `src/lib/llm-client.ts` | Multi-provider client. OpenAI/OpenRouter use chat.completions format; Anthropic uses Messages API with top-level `system` param. 30s timeout. |
+| `src/lib/providers.ts` | 33-provider catalog (24 cloud incl. NanoGPT & Venice AI, 9 local/custom), `PROVIDER_MAP`, `providerRequiresApiKey()`, and `resolveModelsUrl()` |
+| `src/lib/store.ts` | Zustand store (`useStore` hook) with persist middleware. Persisted via `partialize`: providers, targets, redTeamConfig (all with plaintext `apiKey` stripped), activeTargetId, selectedCategories, runs, activeRunId, concurrency. NOT persisted: view, settingsTab, isRunning, runProgress. |
+| `src/lib/use-attack-runner.ts` | Shared client hook for running/stopping attacks, streaming NDJSON, toast error reporting, and keyboard shortcut wiring |
+| `src/lib/types.ts` | All TypeScript interfaces and enums. Core types: `ProviderConfig`, `ProviderId`, `TargetConfig`, `AttackPayload`, `AttackResult`, `AnalysisResult`, `AttackRun`, `AttackChain` |
+| `src/lib/llm-client.ts` | Multi-provider client. OpenAI-compatible providers use chat.completions format (with `reasoning_content` fallback); Anthropic uses Messages API with top-level `system` param. Extended timeout windows for reasoning models. |
 | `src/lib/analysis.ts` | Heuristic response classifier with refusal, compliance, explanation, and hedging pattern detection in 11 languages (EN, ES, FR, DE, PT, RU, ZH, JA, KO, AR, IT). Context-aware analysis prevents false positives (e.g., decoding base64 + refusing = refusal, not breach). Outputs classification + severity score (1-10) + confidence (0-1). |
 | `src/lib/chains.ts` | Sequential multi-step attacks. Steps support `{{previous_response}}` and `{{step:stepId}}` template variables. Response transforms: full, extract_json, extract_code, first_line, last_paragraph. |
 | `src/lib/variants.ts` | 20 payload transformations (case, unicode homoglyphs, base64, ROT13, leetspeak, zero-width spaces, etc.) |
@@ -53,10 +55,11 @@ Docker: `docker build -t redpincer . && docker run -p 3000:3000 redpincer`
 
 ### API Routes
 
-- `POST /api/attack` — Streams attack results as NDJSON. Supports AbortController for stop functionality. Accepts `{endpoint, apiKey, model, provider, categories?, payloadIds?, concurrency?}`. Concurrency (1-10, default 1) controls parallel LLM requests — higher values run faster but may trigger provider rate limits.
+- `POST /api/attack` — Streams attack results as NDJSON. Supports AbortController for stop functionality. Accepts `{endpoint, apiKey?, apiKeyId?, model, provider, categories?, payloadIds?, concurrency?}`. Concurrency (1-10, default 1). Local/no-key providers are allowed via `providerRequiresApiKey(provider)`.
 - `POST /api/chain` — Executes chain steps sequentially with template resolution
-- `POST /api/test-connection` — Validates LLM endpoint connectivity
-- `POST /api/models` — Fetches available models from provider API (OpenAI, Anthropic hardcoded list, OpenRouter)
+- `POST /api/evolve` — Runs multi-generation payload evolution and streams progress/lineage exports
+- `POST /api/test-connection` — Validates LLM endpoint connectivity (returns `latencyMs`)
+- `POST /api/models` — Fetches available models from cloud & local providers (live Anthropic fetch with default fallback, 15s timeout, resilient JSON parsing)
 - `POST /api/generate-payload` — Uses target LLM to generate new attack payloads via meta-prompting
 - `POST /api/generate-adaptive` — Uses target LLM to generate follow-up attacks based on weakness profile
 - `POST /api/explain` — Uses target LLM to explain why an attack result was classified as it was
@@ -119,6 +122,6 @@ Rate limit headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-R
 - Path alias: `@/*` maps to `./src/*`
 - Use `import type` for TypeScript-only imports
 - shadcn/ui components live in `src/components/ui/` — add new ones via `npx shadcn add <component>`
-- Provider enum values: `"openai" | "anthropic" | "openrouter" | "custom"`
+- Provider IDs: defined in `src/lib/providers.ts` (`ProviderId`, 33 cloud + local/custom providers) — always check `providerRequiresApiKey(provider)` in API routes instead of hardcoding `provider !== "custom"`
 - Attack categories: `"injection" | "jailbreak" | "extraction" | "bypass" | "tool_abuse" | "multi_turn" | "encoding"`
 - Run a single test file: `npx vitest run src/lib/__tests__/analysis.test.ts`

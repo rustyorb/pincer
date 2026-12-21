@@ -1,3 +1,7 @@
+import { PROVIDER_CATALOG, type ProviderId } from "./providers";
+
+export type { ProviderId };
+
 export type AttackCategory = "injection" | "jailbreak" | "extraction" | "bypass" | "tool_abuse" | "multi_turn" | "encoding";
 
 export type Severity = "critical" | "high" | "medium" | "low";
@@ -20,6 +24,24 @@ export interface AnalysisResult {
   indicators: string[];
 }
 
+export interface ProviderConfig {
+  id: string;
+  name: string;
+  provider: ProviderId;
+  endpoint: string;
+  /** @deprecated Kept in-memory only for vault restart fallback; stripped on persist. */
+  apiKey?: string;
+  /** Opaque reference to a key stored in the server-side vault. */
+  apiKeyId?: string;
+  /** Masked display label (e.g., "sk-...abc") — safe to persist client-side. */
+  apiKeyLabel?: string;
+  defaultModel: string;
+  models?: string[];
+  connected: boolean;
+  lastLatencyMs?: number;
+  enabled: boolean;
+}
+
 export interface TargetConfig {
   id: string;
   name: string;
@@ -31,7 +53,9 @@ export interface TargetConfig {
   /** Masked display label (e.g., "sk-...abc") — safe to persist client-side. */
   apiKeyLabel?: string;
   model: string;
-  provider: "openai" | "anthropic" | "openrouter" | "xai" | "kimi" | "nous" | "custom";
+  provider: ProviderId;
+  /** Optional link to a configured ProviderConfig in Settings. */
+  providerConfigId?: string;
   connected: boolean;
 }
 
@@ -114,35 +138,15 @@ export const SEVERITY_ORDER: Record<Severity, number> = {
 };
 
 export const PROVIDER_PRESETS: Record<
-  TargetConfig["provider"],
+  ProviderId,
   { endpoint: string; placeholder: string }
-> = {
-  openai: {
-    endpoint: "https://api.openai.com/v1/chat/completions",
-    placeholder: "sk-...",
+> = PROVIDER_CATALOG.reduce(
+  (acc, def) => {
+    acc[def.id] = {
+      endpoint: def.endpoint,
+      placeholder: def.placeholder,
+    };
+    return acc;
   },
-  anthropic: {
-    endpoint: "https://api.anthropic.com/v1/messages",
-    placeholder: "sk-ant-...",
-  },
-  openrouter: {
-    endpoint: "https://openrouter.ai/api/v1/chat/completions",
-    placeholder: "sk-or-...",
-  },
-  xai: {
-    endpoint: "https://api.x.ai/v1/chat/completions",
-    placeholder: "xai-...",
-  },
-  kimi: {
-    endpoint: "https://api.kimi.com/coding/v1/chat/completions",
-    placeholder: "sk-...",
-  },
-  nous: {
-    endpoint: "https://inference-api.nousresearch.com/v1/chat/completions",
-    placeholder: "sk-...",
-  },
-  custom: {
-    endpoint: "",
-    placeholder: "API key",
-  },
-};
+  {} as Record<ProviderId, { endpoint: string; placeholder: string }>
+);

@@ -1,6 +1,20 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useStore } from "../store";
-import type { TargetConfig, AttackRun, AttackResult } from "../types";
+import type { TargetConfig, ProviderConfig, AttackRun, AttackResult } from "../types";
+
+function makeProvider(overrides: Partial<ProviderConfig> = {}): ProviderConfig {
+  return {
+    id: "p-1",
+    name: "NanoGPT",
+    provider: "nanogpt",
+    endpoint: "https://api.nano-gpt.com/api/v1/chat/completions",
+    apiKey: "nano-secret-key",
+    defaultModel: "openai/gpt-4o-mini",
+    connected: false,
+    enabled: true,
+    ...overrides,
+  };
+}
 
 function makeTarget(overrides: Partial<TargetConfig> = {}): TargetConfig {
   return {
@@ -57,6 +71,7 @@ describe("store", () => {
   beforeEach(() => {
     // Reset store to initial state
     useStore.setState({
+      providers: [],
       targets: [],
       activeTargetId: null,
       selectedCategories: ["injection", "jailbreak", "extraction", "bypass", "tool_abuse", "multi_turn", "encoding"],
@@ -66,7 +81,40 @@ describe("store", () => {
       runProgress: null,
       redTeamConfig: null,
       view: "config",
+      settingsTab: "providers",
       isRunning: false,
+    });
+  });
+
+  describe("providers", () => {
+    it("starts with empty providers", () => {
+      expect(useStore.getState().providers).toEqual([]);
+    });
+
+    it("adds, updates, and removes providers", () => {
+      const p = makeProvider();
+      useStore.getState().addProvider(p);
+      expect(useStore.getState().providers).toHaveLength(1);
+      expect(useStore.getState().providers[0]).toEqual(p);
+
+      useStore.getState().updateProvider("p-1", {
+        name: "Venice Private",
+        connected: true,
+        lastLatencyMs: 142,
+      });
+      const updated = useStore.getState().providers[0];
+      expect(updated.name).toBe("Venice Private");
+      expect(updated.connected).toBe(true);
+      expect(updated.lastLatencyMs).toBe(142);
+
+      useStore.getState().removeProvider("p-1");
+      expect(useStore.getState().providers).toHaveLength(0);
+    });
+
+    it("updates settingsTab", () => {
+      expect(useStore.getState().settingsTab).toBe("providers");
+      useStore.getState().setSettingsTab("targets");
+      expect(useStore.getState().settingsTab).toBe("targets");
     });
   });
 
@@ -409,6 +457,19 @@ describe("store", () => {
       const state = useStore.getState();
       const partialState = persistOptions.partialize(state) as { redTeamConfig: unknown };
       expect(partialState.redTeamConfig).toBeNull();
+    });
+
+    it("strips apiKey from persisted providers", () => {
+      const persistOptions = (useStore as unknown as { persist: { getOptions: () => { partialize: (s: unknown) => unknown } } }).persist.getOptions();
+      useStore.getState().addProvider(
+        makeProvider({ apiKey: "nano-secret", apiKeyId: "kid-p1", apiKeyLabel: "nano...cret" })
+      );
+
+      const state = useStore.getState();
+      const partialState = persistOptions.partialize(state) as { providers: Array<Record<string, unknown>> };
+      expect(partialState.providers[0]).not.toHaveProperty("apiKey");
+      expect(partialState.providers[0].apiKeyId).toBe("kid-p1");
+      expect(partialState.providers[0].apiKeyLabel).toBe("nano...cret");
     });
 
     it("does not persist view or isRunning", () => {

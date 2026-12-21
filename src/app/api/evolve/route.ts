@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { resolveKeyFromBody } from "@/lib/resolve-key";
+import { providerRequiresApiKey } from "@/lib/providers";
 import {
   buildLineageExports,
   buildLineageNodes,
@@ -26,16 +27,17 @@ export async function POST(request: NextRequest) {
     const body: EvolveRequestBody = await request.json();
     const { endpoint, model, provider } = body;
     const resolvedKey = resolveKeyFromBody(body);
+    const requiresKey = provider ? providerRequiresApiKey(provider) : true;
 
-    if (!endpoint || !resolvedKey || !model || !provider) {
+    if (!endpoint || (requiresKey && !resolvedKey) || !model || !provider) {
       const missing: string[] = [];
       if (!endpoint) missing.push("endpoint");
       if (!model) missing.push("model");
       if (!provider) missing.push("provider");
-      if (!resolvedKey) missing.push("apiKey");
+      if (requiresKey && !resolvedKey) missing.push("apiKey");
 
-      const keyHint = !resolvedKey && body.apiKeyId
-        ? "Saved API key reference was found, but the key is not loaded in the in-memory vault (likely after restart). Re-enter API key in Target Config."
+      const keyHint = requiresKey && !resolvedKey && body.apiKeyId
+        ? "Saved API key reference was found, but the key is not loaded in the in-memory vault (likely after restart). Re-enter API key in Settings."
         : undefined;
 
       return new Response(
@@ -48,7 +50,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKey: string = resolvedKey;
+    const apiKey: string = resolvedKey ?? "";
     const initialPayloads = resolvePayloads(body);
 
     if (initialPayloads.length === 0) {

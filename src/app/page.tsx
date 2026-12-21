@@ -3,7 +3,8 @@
 import { useStore } from "@/lib/store";
 import { useKeyboardShortcuts } from "@/lib/use-keyboard-shortcuts";
 import { Sidebar } from "@/components/sidebar";
-import { TargetConfig } from "@/components/target-config";
+import { TopBar } from "@/components/top-bar";
+import { SettingsView } from "@/components/settings-view";
 import { AttackModules } from "@/components/attack-modules";
 import { ResultsDashboard } from "@/components/results-dashboard";
 import { ReportGenerator } from "@/components/report-generator";
@@ -25,21 +26,24 @@ export default function Home() {
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar />
-      <main className="flex-1 overflow-y-auto">
-        {view === "config" && <TargetConfig />}
-        {view === "attacks" && <AttackModules />}
-        {view === "results" && <ResultsDashboard />}
-        {view === "reports" && <ReportGenerator />}
-        {view === "chains" && <ChainBuilder />}
-        {view === "session" && <SessionManager />}
-        {view === "editor" && <PayloadEditor />}
-        {view === "comparison" && <ComparisonDashboard />}
-        {view === "adaptive" && <AdaptiveRunner />}
-        {view === "evolve" && <EvolveRunner />}
-        {view === "heatmap" && <VulnerabilityHeatmap />}
-        {view === "regression" && <RegressionRunner />}
-        {view === "scoring" && <ScoringConfig />}
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <TopBar />
+        <main className="flex-1 overflow-y-auto">
+          {view === "config" && <SettingsView />}
+          {view === "attacks" && <AttackModules />}
+          {view === "results" && <ResultsDashboard />}
+          {view === "reports" && <ReportGenerator />}
+          {view === "chains" && <ChainBuilder />}
+          {view === "session" && <SessionManager />}
+          {view === "editor" && <PayloadEditor />}
+          {view === "comparison" && <ComparisonDashboard />}
+          {view === "adaptive" && <AdaptiveRunner />}
+          {view === "evolve" && <EvolveRunner />}
+          {view === "heatmap" && <VulnerabilityHeatmap />}
+          {view === "regression" && <RegressionRunner />}
+          {view === "scoring" && <ScoringConfig />}
+        </main>
+      </div>
       <KeyboardShortcutsDialog open={showHelp} onOpenChange={setShowHelp} />
     </div>
   );

@@ -169,4 +169,64 @@ describe("llm-client", () => {
     expect(result.content).toBe("");
     expect(result.error).toBe("Request timed out after 300000ms");
   });
+
+  it("supports Ollama without an Authorization header and NanoGPT/Venice with Bearer auth", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: "local ok" } }] }),
+        { status: 200 }
+      )
+    );
+
+    const ollamaRes = await sendLLMRequest({
+      endpoint: "http://localhost:11434/v1/chat/completions",
+      apiKey: "",
+      model: "llama3.1:8b",
+      provider: "ollama",
+      messages: [{ role: "user", content: "ping" }],
+    });
+    expect(ollamaRes.content).toBe("local ok");
+    const [, ollamaOpts] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(ollamaOpts.headers).not.toHaveProperty("Authorization");
+
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: "venice ok" } }] }),
+        { status: 200 }
+      )
+    );
+
+    const veniceRes = await sendLLMRequest({
+      endpoint: "https://api.venice.ai/api/v1/chat/completions",
+      apiKey: "venice-key",
+      model: "venice-uncensored",
+      provider: "venice",
+      messages: [{ role: "user", content: "ping" }],
+    });
+    expect(veniceRes.content).toBe("venice ok");
+    const [, veniceOpts] = mockFetch.mock.calls[1] as [string, RequestInit];
+    expect(veniceOpts.headers).toMatchObject({
+      Authorization: "Bearer venice-key",
+    });
+  });
+
+  it("falls back to reasoning_content when content is empty", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "", reasoning_content: "thought output" } }],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const res = await sendLLMRequest({
+      endpoint: "https://api.nano-gpt.com/api/v1/chat/completions",
+      apiKey: "nano-key",
+      model: "deepseek/deepseek-r1",
+      provider: "nanogpt",
+      messages: [{ role: "user", content: "reason" }],
+    });
+    expect(res.content).toBe("thought output");
+  });
 });

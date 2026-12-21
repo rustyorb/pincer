@@ -1,3 +1,26 @@
+# RedPincer v0.4.0
+
+## What's New
+
+### UI Workbench Overhaul
+- **Cleaner layout** — Replaced the overcrowded sidebar with a compact 236px grouped navigation rail (`Operations`, `Analysis`, `Automation`, `System`), vector brand badge, crimson active indicator, and segmented Dark / Light / System theme switcher.
+- **Top command bar** — Moved active target switching, Red Team LLM indicator, category/concurrency dialog, and live Run/Stop progress controls into a translucent sticky top bar.
+- **Shared attack runner hook** — Extracted `useAttackRunner` with clearer toast notifications (including server vault-restart hints).
+
+### Multi-Provider Settings Hub (33 Providers)
+- **Dedicated Settings & Configuration page** with 3 tabs: **AI Providers**, **Targets & RT**, and **Execution**.
+- **24 cloud providers**, including **NanoGPT** and **Venice AI**, plus OpenAI, Anthropic, Google Gemini, OpenRouter, xAI, DeepSeek, Groq, Mistral AI, Together AI, Fireworks AI, Cerebras, Perplexity, Cohere, NVIDIA NIM, Hugging Face, Kimi Code, Moonshot AI, Nous Research, DeepInfra, Chutes AI, Hyperbolic, and SambaNova.
+- **9 local / self-hosted providers** requiring no API key: Ollama, LM Studio, vLLM, llama.cpp, LocalAI, Jan, KoboldCpp, Text Gen WebUI, and Custom OpenAI-compatible endpoints.
+- **Reusable provider connections** — Add multiple instances per provider, store keys in the AES-256-GCM vault, browse 200+ fetched models with search/filter, test latency, and assign any provider as an Attack Target or Red Team LLM in one click.
+
+### Backend & Reliability
+- **End-to-end local / no-key support** across all API routes via `providerRequiresApiKey()`.
+- **Reasoning-model fallback** — OpenAI-compatible client falls back to `reasoning_content` when `content` is empty.
+- **Smarter `/api/models`** — Supports unauthenticated local servers, live Anthropic model fetching with curated fallback, 15s timeout, and `{ data }`, array, or `{ models }` response shapes.
+- **CI & Node 26 test compatibility** — Added GitHub Actions CI (`lint`, `test`, `build`) and an in-memory `localStorage` test setup shim.
+
+---
+
 # RedPincer v0.3.0
 
 ## What's New

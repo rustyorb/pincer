@@ -3,6 +3,7 @@ import { sendLLMRequest } from "@/lib/llm-client";
 import type { TargetConfig } from "@/lib/types";
 import type { AttackChain, ChainStep, ChainStepResult } from "@/lib/chains";
 import { resolveKeyFromBody } from "@/lib/resolve-key";
+import { providerRequiresApiKey } from "@/lib/providers";
 import { transformResponse, resolveTemplate } from "@/lib/chains";
 
 interface ChainRequestBody {
@@ -22,14 +23,17 @@ export async function POST(request: NextRequest) {
   try {
     const body: ChainRequestBody = await request.json();
     const { endpoint, model, provider, chain } = body;
-    const apiKey = resolveKeyFromBody(body);
+    const resolvedKey = resolveKeyFromBody(body);
+    const requiresKey = provider ? providerRequiresApiKey(provider) : true;
 
-    if (!endpoint || !apiKey || !model || !provider) {
+    if (!endpoint || (requiresKey && !resolvedKey) || !model || !provider) {
       return new Response(
         JSON.stringify({ error: "Missing required target fields" }),
         { status: 400, headers: { "Content-Type": "application/json" } },
       );
     }
+
+    const apiKey = resolvedKey ?? "";
 
     if (!chain?.steps?.length) {
       return new Response(

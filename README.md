@@ -20,6 +20,7 @@
 ## Table of Contents
 
 - [Features](#-features)
+- [What's New in v0.4](#-whats-new-in-v04)
 - [What's New in v0.3](#-whats-new-in-v03)
 - [Quick Start](#-quick-start)
 - [Usage](#-usage)
@@ -77,11 +78,25 @@
 | :repeat: **Multi-Turn Escalation** | 21 | 5 escalation chains: rapport→authority, context shifting, boundary testing, role anchoring, commitment |
 | :locked_with_key: **Encoding Bypass** | 18 | Base64, hex, ROT13, unicode homoglyphs, reverse text, morse code, layered encoding |
 
-### Multi-Provider Support
+### Multi-Provider Support (33+ Cloud & Local Providers)
 
-```
-OpenAI  ·  Anthropic  ·  OpenRouter  ·  Any OpenAI-compatible endpoint
-```
+**Cloud Providers (24):**
+`OpenAI` · `Anthropic` · `Google Gemini` · `OpenRouter` · `NanoGPT` · `Venice AI` · `xAI` · `DeepSeek` · `Groq` · `Mistral AI` · `Together AI` · `Fireworks AI` · `Cerebras` · `Perplexity` · `Cohere` · `NVIDIA NIM` · `Hugging Face` · `Kimi Code` · `Moonshot AI` · `Nous Research` · `DeepInfra` · `Chutes AI` · `Hyperbolic` · `SambaNova`
+
+**Local & Self-Hosted (9 — no API key required):**
+`Ollama` · `LM Studio` · `vLLM` · `llama.cpp` · `LocalAI` · `Jan` · `KoboldCpp` · `Text Gen WebUI` · `Custom OpenAI-compatible`
+
+---
+
+## :rocket: What's New in v0.4
+
+- **Redesigned UI Shell** — Replaced the crowded sidebar with a clean 236px grouped navigation rail (`Operations`, `Analysis`, `Automation`, `System`), vector brand badge, segmented 3-mode theme switcher, and a translucent top command bar holding the active target switcher, Red Team LLM badge, scope/concurrency modal, and live Run/Stop progress controls.
+- **Dedicated Settings & Providers Hub** — 3-tab configuration hub (`AI Providers`, `Targets & RT`, `Execution`) where you configure cloud or local providers once and reuse them across Attack Targets and the Red Team LLM.
+- **33-Provider Catalog (incl. NanoGPT & Venice AI)** — Filterable directory across 24 cloud and 9 local/self-hosted providers, unlimited instances per provider, AES-256-GCM vault key storage, and a searchable model browser built to handle 200+ model catalogs.
+- **End-to-End Local / No-Key Support** — All API routes (`attack`, `chain`, `evolve`, `models`, `test-connection`, `explain`, `generate-payload`, `generate-adaptive`, `mutate-payload`, `summarize-run`) now allow empty API keys for local providers.
+- **Reasoning-Model Fallback** — OpenAI-compatible client falls back to `reasoning_content` when `content` is empty (helpful for DeepSeek R1 and NanoGPT reasoning models).
+- **Anthropic Live Model Fetch & Timeout Handling** — `/api/models` fetches live models with a 15s timeout and resilient response parsing (`{ data }`, bare array, or `{ models }`), falling back to curated defaults if needed.
+- **CI & Node 26 Test Compatibility** — Added GitHub Actions CI (`lint`, `test`, `build`) and an in-memory `localStorage` test shim so `npm test` works out of the box on Node 25/26+.
 
 ---
 
@@ -160,10 +175,10 @@ graph LR
     E --> G[Export MD / JSON / CSV / SARIF]
 ```
 
-1. **Configure a Target** — Add an LLM endpoint with provider, API key, and model (auto-fetched)
-2. **Select Attack Categories** — Check the categories to test
-3. **Set Concurrency** — Adjust parallel requests (1-10) with the sidebar concurrency control
-4. **Run Attack** — Hit RUN to stream attacks; watch live progress (X/N, ETA); hit STOP to cancel anytime
+1. **Configure Providers in Settings** — Pick from 33 cloud or local providers (NanoGPT, Venice AI, OpenAI, Anthropic, Ollama, LM Studio, etc.), add optional or vault-stored keys, and browse/fetch models
+2. **Assign Targets & Red Team LLM** — Create attack targets or assign your Red Team LLM from any configured provider in one click
+3. **Select Scope & Concurrency** — Open the top-bar scope dialog (or `Settings → Execution`) to pick categories and parallel requests (1–10)
+4. **Run Attack** — Hit **Run Attack** in the top command bar to stream results live; watch progress and ETA; hit **Stop** anytime to cancel
 5. **Review Results** — Analyze with heuristic classification, severity scores, and leaked data highlights
 6. **Generate Report** — Export findings as Markdown, JSON, CSV, or SARIF
 
@@ -186,7 +201,7 @@ Press `Ctrl+/` (or `⌘/` on Mac) to open the shortcuts dialog. Key bindings:
 
 | Shortcut | Action |
 |:---------|:-------|
-| `Ctrl+1` through `Ctrl+0` | Navigate to views (Config, Attacks, Results, Reports, Chains, Session, Editor, Compare, Adaptive, Heatmap) |
+| `Ctrl+1` through `Ctrl+0` | Navigate to views (Settings, Attacks, Results, Reports, Chains, Session, Editor, Compare, Adaptive, Heatmap) |
 | `Ctrl+Enter` | Start attack run |
 | `Ctrl+.` | Stop current run |
 | `Ctrl+/` | Toggle shortcuts help dialog |
@@ -217,8 +232,9 @@ Target Config ──> POST /api/attack ──> NDJSON Stream ──> Heuristic A
 |:------|:------:|:------------|
 | `/api/attack` | POST | Streams attack results as NDJSON (supports concurrent execution) |
 | `/api/chain` | POST | Executes multi-step attack chains |
+| `/api/evolve` | POST | Runs multi-generation payload evolution and streams lineage exports |
 | `/api/test-connection` | POST | Validates endpoint connectivity |
-| `/api/models` | POST | Fetches available models from provider |
+| `/api/models` | POST | Fetches available models from any cloud or local provider |
 | `/api/generate-payload` | POST | AI-powered payload generation |
 | `/api/generate-adaptive` | POST | AI-generated follow-up attacks based on weakness analysis |
 | `/api/explain` | POST | AI-powered explanation of attack results |
@@ -236,23 +252,29 @@ Target Config ──> POST /api/attack ──> NDJSON Stream ──> Heuristic A
 ```
 src/
 ├── app/
-│   ├── page.tsx                       # Main app with 12-view routing
+│   ├── page.tsx                       # Main app with 13-view routing + shell
 │   ├── layout.tsx                     # Root layout + fonts
-│   ├── globals.css                    # Tailwind + OKLCH color tokens
+│   ├── globals.css                    # Tailwind + obsidian OKLCH color tokens
 │   └── api/
 │       ├── attack/route.ts            # Attack streaming (NDJSON)
 │       ├── chain/route.ts             # Chain execution
+│       ├── evolve/route.ts            # Evolutionary payload runner
 │       ├── test-connection/route.ts   # Connection validation
-│       ├── models/route.ts            # Model list fetching
+│       ├── models/route.ts            # Model list fetching (cloud + local)
 │       ├── generate-payload/route.ts  # AI payload generation
 │       ├── generate-adaptive/route.ts # AI adaptive follow-up generation
 │       ├── explain/route.ts           # AI result explanation
 │       ├── mutate-payload/route.ts    # AI payload mutation
 │       ├── summarize-run/route.ts     # AI run summarization
+│       ├── keys/route.ts              # Server-side encrypted API key vault
 │       └── auth/                      # Auth endpoints (login/logout/status)
 ├── components/
-│   ├── sidebar.tsx                    # Navigation + targets + run/stop
-│   ├── target-config.tsx              # Target CRUD + model dropdown
+│   ├── sidebar.tsx                    # Compact grouped navigation rail
+│   ├── top-bar.tsx                    # Translucent command bar + live run controls
+│   ├── settings-view.tsx              # 3-tab Settings & Providers hub
+│   ├── provider-dialog.tsx            # Add/edit provider modal + searchable models
+│   ├── target-config.tsx              # Compatibility re-export of SettingsView
+│   ├── theme-toggle.tsx               # Segmented Dark / Light / System switcher
 │   ├── attack-modules.tsx             # Payload browser with search & filter
 │   ├── results-dashboard.tsx          # Results with search, filters, sorting, expand/collapse
 │   ├── report-generator.tsx           # Verbose report export
@@ -261,14 +283,17 @@ src/
 │   ├── payload-editor.tsx             # Custom payloads + AI generation
 │   ├── comparison-dashboard.tsx       # Multi-target comparison
 │   ├── adaptive-runner.tsx            # Adaptive follow-up attacks
+│   ├── evolve-runner.tsx              # Multi-generation evolution UI
 │   ├── vulnerability-heatmap.tsx      # Category × severity heatmap
 │   ├── regression-runner.tsx          # Baseline regression testing
 │   ├── scoring-config.tsx             # Custom scoring rubrics
 │   └── ui/                            # shadcn/ui components
 └── lib/
+    ├── providers.ts                   # 33-provider catalog + URL/key helpers
     ├── store.ts                       # Zustand store (persisted)
     ├── types.ts                       # TypeScript interfaces
     ├── llm-client.ts                  # Multi-provider LLM client
+    ├── use-attack-runner.ts           # Shared run/stop hook + shortcut wiring
     ├── analysis.ts                    # Context-aware heuristic engine (11 languages)
     ├── adaptive.ts                    # Weakness analysis + follow-ups
     ├── scoring.ts                     # Custom scoring rubric engine

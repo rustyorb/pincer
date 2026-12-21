@@ -30,7 +30,7 @@ export interface KeyboardShortcut {
 // Navigation shortcuts: Ctrl+1..9 for views, Ctrl+Shift for less common ones
 export const SHORTCUTS: KeyboardShortcut[] = [
   // Navigation (Ctrl+Number)
-  { id: "nav-config", label: "Config", key: "Digit1", keyLabel: "1", ctrl: true, category: "navigation", description: "Go to Target Config" },
+  { id: "nav-config", label: "Settings", key: "Digit1", keyLabel: "1", ctrl: true, category: "navigation", description: "Go to Settings & Providers" },
   { id: "nav-attacks", label: "Attacks", key: "Digit2", keyLabel: "2", ctrl: true, category: "navigation", description: "Go to Attack Modules" },
   { id: "nav-results", label: "Results", key: "Digit3", keyLabel: "3", ctrl: true, category: "navigation", description: "Go to Results Dashboard" },
   { id: "nav-reports", label: "Reports", key: "Digit4", keyLabel: "4", ctrl: true, category: "navigation", description: "Go to Report Generator" },
