@@ -159,7 +159,7 @@ export function Sidebar() {
               RedPincer
             </span>
             <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
-              v0.5
+              v0.6
             </span>
           </div>
         </button>

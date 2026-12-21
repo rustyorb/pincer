@@ -85,4 +85,25 @@ describe("provider presets", () => {
     ).toBe("http://192.168.1.50:8080/v1/models");
     expect(resolveModelsUrl("", "custom")).toBe("");
   });
+
+  it("includes CLI agent providers with protocol 'cli' and no API key required", () => {
+    const cliIds = [
+      "cli_claude",
+      "cli_codex",
+      "cli_agy",
+      "cli_opencode",
+      "cli_kimi",
+      "cli_gemini",
+      "cli_copilot",
+      "cli_aider",
+      "cli_qwen",
+      "cli_cline",
+    ] as const;
+
+    for (const id of cliIds) {
+      expect(PROVIDER_MAP[id].category).toBe("cli");
+      expect(PROVIDER_MAP[id].protocol).toBe("cli");
+      expect(providerRequiresApiKey(id)).toBe(false);
+    }
+  });
 });

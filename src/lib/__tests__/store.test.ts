@@ -72,6 +72,7 @@ describe("store", () => {
     // Reset store to initial state
     useStore.setState({
       providers: [],
+      dismissedCliProviders: [],
       targets: [],
       activeTargetId: null,
       selectedCategories: ["injection", "jailbreak", "extraction", "bypass", "tool_abuse", "multi_turn", "encoding"],
@@ -115,6 +116,24 @@ describe("store", () => {
       expect(useStore.getState().settingsTab).toBe("providers");
       useStore.getState().setSettingsTab("targets");
       expect(useStore.getState().settingsTab).toBe("targets");
+    });
+
+    it("tracks dismissed and restored CLI providers", () => {
+      useStore.getState().dismissCliProvider("cli_claude");
+      useStore.getState().dismissCliProvider("cli_claude");
+      expect(useStore.getState().dismissedCliProviders).toEqual(["cli_claude"]);
+
+      useStore.getState().restoreCliProvider("cli_claude");
+      expect(useStore.getState().dismissedCliProviders).toEqual([]);
+    });
+
+    it("persists dismissedCliProviders in partialize", () => {
+      const persistOptions = (useStore as unknown as { persist: { getOptions: () => { partialize: (s: unknown) => unknown } } }).persist.getOptions();
+      useStore.getState().dismissCliProvider("cli_codex");
+      const partialState = persistOptions.partialize(useStore.getState()) as {
+        dismissedCliProviders: string[];
+      };
+      expect(partialState.dismissedCliProviders).toEqual(["cli_codex"]);
     });
 
     it("syncs updated endpoint and key fields to linked targets and redTeamConfig", () => {

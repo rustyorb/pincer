@@ -1,3 +1,15 @@
+# RedPincer v0.6.0
+
+## CLI LLM Auto-Discovery, Health Diagnostics & Headless Execution
+
+### New Features
+- **Automatic CLI Agent Detection (`GET /api/discover-cli`)** — Scans PATH plus standard user install folders (`~/.local/bin`, `%APPDATA%\npm`, `~/.opencode/bin`, `~/.kimi/bin`, `~/.bun/bin`, etc.) for **10 CLI LLM agents**: Claude Code, OpenAI Codex, Antigravity (`agy`), OpenCode, Kimi Code CLI, Gemini CLI, GitHub Copilot CLI, Aider, Qwen Code, and Cline CLI.
+- **Version, Update & Issue Diagnostics** — Reads local `--version` output, checks npm/PyPI registries (20-minute cache) for updates, detects broken shims (e.g. VS Code `copilot-shim`) and deprecation notices (e.g. legacy `kimi-cli`), checks local auth files/env vars, and surfaces exact 1-click Copy install/update/fix commands.
+- **Auto-Activation & Card Grid** — Working CLIs automatically activate in **Settings → AI Providers** (deleting one remembers your choice via `dismissedCliProviders` so it won't re-add). Displayed in a clean card grid with **Ready**, **Update**, **Deprecated**, **Issue**, and **Missing** badges.
+- **Headless CLI Execution (`protocol: "cli"`)** — Run attacks or power the Red Team LLM straight through installed CLIs (`claude -p`, `codex exec -`, `opencode run`, `gemini -p`, `kimi --print`, `agy -p`, etc.) using your existing CLI logins with safe `shell: false` spawning (Windows `.cmd` npm shims resolve straight to `node <script.js>`).
+
+---
+
 # RedPincer v0.5.1
 
 ## Security, Reliability & Quality Audit
