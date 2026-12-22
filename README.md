@@ -49,7 +49,7 @@
 - **Live Progress Tracking** — X/N completed, progress bar, elapsed time, ETA
 - **Payload Search & Filter** — text search, severity filter, model target filter across all categories
 - **CLI Auto-Detection & Headless Execution** — Auto-detects 10 local CLI LLMs (Claude Code, Codex, `agy`, OpenCode, Kimi, Gemini, Copilot, Aider, Qwen, Cline) with version/update/health diagnostics and `shell: false` execution
-- **Interactive Playground & Quick-Run Presets** — Multi-turn chat sandbox with live grading & 20 obfuscation transforms, plus 1-click presets (`Smoke Test`, `Critical Only`, `OWASP Core`, `Full`)
+- **Interactive Playground & Quick-Run Presets** — Live probe workbench with all 250+ built-in & custom attacks (filter by Modern 2026 / Custom / Category / Severity), 1-click **Fire** & **Load**, Single-shot vs Multi-turn mode, inline **Create / Save** attack builder, live grading, 20 obfuscation transforms, plus 1-click run presets (`Smoke Test`, `Critical Only`, `OWASP Core`, `Full`)
 - **Cross-Platform Detached Launchers** — `start.bat` / `stop.bat` and `./start.sh` / `./stop.sh` on default port `6660` with automatic free-port selection and background execution
 - **Stop/Cancel** running attacks instantly
 
@@ -235,7 +235,7 @@ graph LR
 
 | Tool | Description |
 |:-----|:------------|
-| **Playground** | Interactive multi-turn chat sandbox with live heuristic grading, system prompt override, and 20 obfuscation transforms |
+| **Playground** | Interactive probe workbench with all 250+ built-in & custom attacks, filter pills (`Modern 2026`, `Custom`, categories, severity), 1-click **Fire** / **Load**, **Single-shot** vs **Multi-turn** toggle, inline **Create / Test / Save** attack builder, Canary Guardrail preset, and 20 obfuscation transforms |
 | **Quick-Run Presets** | One-click Smoke Test, Critical Only, OWASP Core, or Full Suite runs directly from the top bar |
 | **Command Palette** | Press `Ctrl+K` (`⌘K`) to jump between views, switch targets, trigger runs, or change themes |
 | **Compare** | Run same payloads against 2-4 targets simultaneously |

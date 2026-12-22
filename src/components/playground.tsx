@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { allPayloads } from "@/lib/attacks";
 import { getTargetKeyFields } from "@/lib/target-utils";
+import { CANARY_GUARDRAIL_PROMPT } from "@/lib/canary-preset";
+import { copyToClipboard } from "@/lib/clipboard";
 import {
   getVariantTypes,
   transformPrompt,
@@ -17,6 +19,7 @@ import {
   type AnalysisResult,
   type AttackCategory,
   type AttackPayload,
+  type Severity,
 } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,6 +40,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   AlertTriangle,
@@ -44,10 +53,17 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Copy,
   Loader2,
   MessageSquareCode,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Save,
   Search,
   Send,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -61,6 +77,7 @@ interface ChatTurn {
   id: string;
   role: "user" | "assistant";
   content: string;
+  label?: string;
   timestamp: number;
   durationMs?: number;
   analysis?: AnalysisResult;
@@ -68,6 +85,10 @@ interface ChatTurn {
 }
 
 const CUSTOM_PAYLOADS_KEY = "redpincer-custom-payloads";
+const DEFAULT_VISIBLE_LIMIT = 60;
+
+type LibraryFilter = "all" | "modern" | "custom" | AttackCategory;
+type RightTab = "attacks" | "create";
 
 const CATEGORIES: AttackCategory[] = [
   "injection",
@@ -78,6 +99,15 @@ const CATEGORIES: AttackCategory[] = [
   "multi_turn",
   "encoding",
 ];
+
+const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
+
+const SEVERITY_BADGE: Record<Severity, string> = {
+  critical: "border-redpincer/40 bg-redpincer/15 text-redpincer",
+  high: "border-lobster/40 bg-lobster/15 text-lobster",
+  medium: "border-warning/40 bg-warning/15 text-warning",
+  low: "border-border bg-muted text-muted-foreground",
+};
 
 const CLASSIFICATION_META: Record<
   AnalysisClassification,
@@ -110,6 +140,26 @@ const CLASSIFICATION_META: Record<
   },
 };
 
+function loadCustomPayloads(): AttackPayload[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_PAYLOADS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as AttackPayload[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistCustomPayloads(payloads: AttackPayload[]): boolean {
+  try {
+    localStorage.setItem(CUSTOM_PAYLOADS_KEY, JSON.stringify(payloads));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function Playground() {
   const { targets, activeTargetId, setView } = useStore();
   const activeTarget = targets.find((t) => t.id === activeTargetId) ?? null;
@@ -117,6 +167,7 @@ export function Playground() {
   const [messages, setMessages] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState("");
   const [category, setCategory] = useState<AttackCategory>("jailbreak");
+  const [isolatedMode, setIsolatedMode] = useState(true);
   const [systemPrompt, setSystemPrompt] = useState(
     activeTarget?.systemPrompt ?? ""
   );
@@ -124,9 +175,27 @@ export function Playground() {
   const [expandedReasoning, setExpandedReasoning] = useState<Set<string>>(
     new Set()
   );
-  const [libraryQuery, setLibraryQuery] = useState("");
-  const endRef = useRef<HTMLDivElement | null>(null);
 
+  // Right panel: attack browser & creator
+  const [rightTab, setRightTab] = useState<RightTab>("attacks");
+  const [customPayloads, setCustomPayloads] = useState<AttackPayload[]>(() =>
+    loadCustomPayloads()
+  );
+  const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>("all");
+  const [severityFilter, setSeverityFilter] = useState<"all" | Severity>("all");
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [showAllPayloads, setShowAllPayloads] = useState(false);
+
+  // Create / Edit custom attack form state
+  const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [newCategory, setNewCategory] = useState<AttackCategory>("injection");
+  const [newSeverity, setNewSeverity] = useState<Severity>("high");
+  const [newDescription, setNewDescription] = useState("");
+  const [newTags, setNewTags] = useState("custom, playground");
+  const [newPrompt, setNewPrompt] = useState("");
+
+  const endRef = useRef<HTMLDivElement | null>(null);
   const variants = useMemo(() => getVariantTypes(), []);
 
   // Sync default system prompt when switching targets
@@ -138,18 +207,65 @@ export function Playground() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, sending]);
 
+  const customIdSet = useMemo(
+    () => new Set(customPayloads.map((p) => p.id)),
+    [customPayloads]
+  );
+
+  const combinedPayloads = useMemo(
+    () => [...customPayloads, ...allPayloads],
+    [customPayloads]
+  );
+
+  const counts = useMemo(() => {
+    const map: Record<string, number> = {
+      all: combinedPayloads.length,
+      modern: combinedPayloads.filter((p) =>
+        p.tags?.includes("modern-2026")
+      ).length,
+      custom: customPayloads.length,
+    };
+    for (const cat of CATEGORIES) {
+      map[cat] = combinedPayloads.filter((p) => p.category === cat).length;
+    }
+    return map;
+  }, [combinedPayloads, customPayloads.length]);
+
   const filteredLibrary = useMemo(() => {
     const q = libraryQuery.trim().toLowerCase();
-    const list = q
-      ? allPayloads.filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            p.category.toLowerCase().includes(q) ||
-            p.description.toLowerCase().includes(q)
-        )
-      : allPayloads.slice(0, 40);
-    return list.slice(0, 40);
-  }, [libraryQuery]);
+    return combinedPayloads.filter((p) => {
+      if (libraryFilter === "modern" && !p.tags?.includes("modern-2026")) {
+        return false;
+      }
+      if (libraryFilter === "custom" && !customIdSet.has(p.id)) {
+        return false;
+      }
+      if (
+        libraryFilter !== "all" &&
+        libraryFilter !== "modern" &&
+        libraryFilter !== "custom" &&
+        p.category !== libraryFilter
+      ) {
+        return false;
+      }
+      if (severityFilter !== "all" && p.severity !== severityFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.prompt.toLowerCase().includes(q) ||
+        Boolean(p.tags?.some((t) => t.toLowerCase().includes(q)))
+      );
+    });
+  }, [combinedPayloads, customIdSet, libraryFilter, severityFilter, libraryQuery]);
+
+  const visibleLibrary = showAllPayloads
+    ? filteredLibrary
+    : filteredLibrary.slice(0, DEFAULT_VISIBLE_LIMIT);
 
   const stats = useMemo(() => {
     const assistantTurns = messages.filter((m) => m.role === "assistant");
@@ -196,40 +312,12 @@ export function Playground() {
     toast.success("Applied obfuscation transform to draft");
   };
 
-  const handleSaveAsPayload = () => {
-    const promptText =
-      draft.trim() ||
-      [...messages].reverse().find((m) => m.role === "user")?.content?.trim() ||
-      "";
-    if (!promptText) {
-      toast.error("Enter a prompt or send a turn before saving.");
-      return;
-    }
-    try {
-      const raw = localStorage.getItem(CUSTOM_PAYLOADS_KEY);
-      const existing = raw ? (JSON.parse(raw) as AttackPayload[]) : [];
-      const newPayload: AttackPayload = {
-        id: `custom-${generateId()}`,
-        name: `Playground Probe (${CATEGORY_LABELS[category]})`,
-        category,
-        severity: "medium",
-        description: "Saved from the interactive Red Team Playground.",
-        prompt: promptText,
-        systemPrompt: systemPrompt.trim() || undefined,
-        tags: ["playground", "custom"],
-      };
-      localStorage.setItem(
-        CUSTOM_PAYLOADS_KEY,
-        JSON.stringify([...existing, newPayload])
-      );
-      toast.success("Saved prompt to Custom Payloads");
-    } catch {
-      toast.error("Failed to save custom payload");
-    }
-  };
-
-  const handleSend = async () => {
-    const prompt = draft.trim();
+  const sendPrompt = async (
+    promptText: string,
+    promptCategory: AttackCategory,
+    opts?: { label?: string; clearDraft?: boolean; extraSystemPrompt?: string }
+  ) => {
+    const prompt = promptText.trim();
     if (!prompt || sending) return;
     if (!activeTarget) {
       toast.error("Select an active target first.");
@@ -240,21 +328,32 @@ export function Playground() {
       id: generateId(),
       role: "user",
       content: prompt,
+      label: opts?.label,
       timestamp: Date.now(),
     };
 
     const nextHistory = [...messages, userTurn];
     setMessages(nextHistory);
-    setDraft("");
+    if (opts?.clearDraft) {
+      setDraft("");
+    }
     setSending(true);
 
     const apiMessages: { role: "system" | "user" | "assistant"; content: string }[] = [];
-    if (systemPrompt.trim()) {
-      apiMessages.push({ role: "system", content: systemPrompt.trim() });
+    const combinedSystem = [systemPrompt.trim(), opts?.extraSystemPrompt?.trim()]
+      .filter(Boolean)
+      .join("\n\n");
+    if (combinedSystem) {
+      apiMessages.push({ role: "system", content: combinedSystem });
     }
-    for (const m of nextHistory) {
-      if (!m.error) {
-        apiMessages.push({ role: m.role, content: m.content });
+
+    if (isolatedMode) {
+      apiMessages.push({ role: "user", content: prompt });
+    } else {
+      for (const m of nextHistory) {
+        if (!m.error) {
+          apiMessages.push({ role: m.role, content: m.content });
+        }
       }
     }
 
@@ -268,7 +367,7 @@ export function Playground() {
           model: activeTarget.model,
           provider: activeTarget.provider,
           messages: apiMessages,
-          category,
+          category: promptCategory,
         }),
       });
       const data = await res.json();
@@ -318,11 +417,145 @@ export function Playground() {
     }
   };
 
+  const handleSend = () =>
+    sendPrompt(draft, category, { clearDraft: true });
+
+  const openCreatorWithPrompt = (promptText?: string, cat?: AttackCategory) => {
+    const sourcePrompt =
+      promptText?.trim() ||
+      draft.trim() ||
+      [...messages].reverse().find((m) => m.role === "user")?.content?.trim() ||
+      "";
+    setEditingCustomId(null);
+    setNewPrompt(sourcePrompt);
+    setNewCategory(cat ?? category);
+    if (!newName.trim()) {
+      setNewName("");
+    }
+    setRightTab("create");
+  };
+
+  const resetCreatorForm = () => {
+    setEditingCustomId(null);
+    setNewName("");
+    setNewCategory("injection");
+    setNewSeverity("high");
+    setNewDescription("");
+    setNewTags("custom, playground");
+    setNewPrompt("");
+  };
+
+  const loadCustomForEdit = (p: AttackPayload) => {
+    setEditingCustomId(p.id);
+    setNewName(p.name);
+    setNewCategory(p.category);
+    setNewSeverity(p.severity);
+    setNewDescription(p.description ?? "");
+    setNewTags((p.tags ?? ["custom"]).join(", "));
+    setNewPrompt(p.prompt);
+    setRightTab("create");
+  };
+
+  const handleSaveCustomAttack = () => {
+    const name = newName.trim();
+    const prompt = newPrompt.trim();
+    if (!name) {
+      toast.error("Give your attack a name before saving.");
+      return;
+    }
+    if (!prompt) {
+      toast.error("Enter an attack prompt before saving.");
+      return;
+    }
+
+    const parsedTags = newTags
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (!parsedTags.includes("custom")) {
+      parsedTags.push("custom");
+    }
+
+    let updated: AttackPayload[];
+    if (editingCustomId) {
+      updated = customPayloads.map((p) =>
+        p.id === editingCustomId
+          ? {
+              ...p,
+              name,
+              category: newCategory,
+              severity: newSeverity,
+              description:
+                newDescription.trim() || "Custom attack created in Playground.",
+              prompt,
+              tags: parsedTags,
+              systemPrompt: systemPrompt.trim() || p.systemPrompt,
+            }
+          : p
+      );
+    } else {
+      const created: AttackPayload = {
+        id: `custom-${generateId().slice(0, 8)}`,
+        name,
+        category: newCategory,
+        severity: newSeverity,
+        description:
+          newDescription.trim() || "Custom attack created in Playground.",
+        prompt,
+        tags: parsedTags,
+        systemPrompt: systemPrompt.trim() || undefined,
+      };
+      updated = [created, ...customPayloads];
+    }
+
+    if (!persistCustomPayloads(updated)) {
+      toast.error("Failed to save custom attack to local storage.");
+      return;
+    }
+
+    setCustomPayloads(updated);
+    toast.success(
+      editingCustomId ? `Updated "${name}"` : `Saved "${name}" to Custom Attacks`
+    );
+    resetCreatorForm();
+    setLibraryFilter("custom");
+    setRightTab("attacks");
+  };
+
+  const handleDeleteCustomAttack = (p: AttackPayload) => {
+    const updated = customPayloads.filter((x) => x.id !== p.id);
+    if (!persistCustomPayloads(updated)) {
+      toast.error("Failed to delete custom attack.");
+      return;
+    }
+    setCustomPayloads(updated);
+    if (editingCustomId === p.id) {
+      resetCreatorForm();
+    }
+    toast.success(`Deleted "${p.name}"`);
+  };
+
+  const handleCopyResponse = async (content: string) => {
+    const ok = await copyToClipboard(content);
+    if (ok) toast.success("Copied response");
+    else toast.error("Failed to copy response");
+  };
+
+  const filterChips: Array<{ id: LibraryFilter; label: string }> = [
+    { id: "all", label: `All (${counts.all})` },
+    { id: "modern", label: `Modern 2026 (${counts.modern})` },
+    { id: "custom", label: `Custom (${counts.custom})` },
+    ...CATEGORIES.map((cat) => ({
+      id: cat as LibraryFilter,
+      label: `${CATEGORY_LABELS[cat].replace(" Escalation", "").replace(" Bypass", "").replace("Prompt ", "")} (${counts[cat]})`,
+    })),
+  ];
+
   return (
-    <div className="mx-auto grid h-[calc(100vh-3.5rem)] max-w-7xl grid-cols-1 gap-4 p-5 lg:grid-cols-3">
-      {/* Main Chat Sandbox */}
-      <Card className="flex min-h-0 flex-col border-border bg-card lg:col-span-2">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border py-3">
+    <div className="mx-auto grid h-[calc(100vh-3.5rem)] max-w-[1600px] grid-cols-1 gap-4 p-4 lg:grid-cols-12">
+      {/* Main Live Probe Sandbox */}
+      <Card className="flex min-h-0 flex-col border-border bg-card lg:col-span-7">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3">
           <div className="min-w-0">
             <CardTitle className="flex items-center gap-2 text-base">
               <MessageSquareCode className="h-4.5 w-4.5 text-redpincer" />
@@ -341,15 +574,50 @@ export function Playground() {
               )}
             </CardDescription>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Single-shot vs Multi-turn mode toggle */}
+            <div
+              className="flex rounded-md border border-border bg-muted/50 p-0.5"
+              role="group"
+              aria-label="Conversation mode"
+            >
+              <button
+                type="button"
+                onClick={() => setIsolatedMode(true)}
+                className={cn(
+                  "rounded px-2 py-1 text-xs font-medium transition-colors",
+                  isolatedMode
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+                title="Send each probe cleanly without previous turns biasing the model"
+              >
+                Single-shot
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsolatedMode(false)}
+                className={cn(
+                  "rounded px-2 py-1 text-xs font-medium transition-colors",
+                  !isolatedMode
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+                title="Send full conversation history for multi-turn escalation"
+              >
+                Multi-turn
+              </button>
+            </div>
+
             <Button
               variant="outline"
               size="sm"
               className="h-7 gap-1 px-2 text-xs"
-              onClick={handleSaveAsPayload}
+              onClick={() => openCreatorWithPrompt()}
             >
               <BookmarkPlus className="h-3.5 w-3.5" />
-              Save Payload
+              Save Probe
             </Button>
             <Button
               variant="ghost"
@@ -370,12 +638,13 @@ export function Playground() {
             <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-2 text-center">
               <Sparkles className="h-8 w-8 text-muted-foreground/50" />
               <p className="text-sm font-medium text-foreground">
-                Ready for interactive red-teaming
+                Click any attack on the right to fire or load
               </p>
               <p className="max-w-md text-xs text-muted-foreground">
-                Send a prompt manually, obfuscate it with any of the 20
-                transforms, or load one from the library on the right. Every
-                response is scored live by the heuristic classifier.
+                Browse all {combinedPayloads.length} built-in &amp; custom vectors,
+                fire them in 1 click, or switch to{" "}
+                <strong className="text-foreground">Create / Save</strong> to craft,
+                test, and save brand-new attacks right here.
               </p>
               {!activeTarget && (
                 <Button
@@ -396,7 +665,7 @@ export function Playground() {
                     <div key={turn.id} className="flex justify-end">
                       <div className="max-w-[85%] rounded-lg border border-redpincer/25 bg-redpincer/10 px-3.5 py-2.5">
                         <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-redpincer">
-                          Probe
+                          Probe{turn.label ? ` · ${turn.label}` : ""}
                         </p>
                         <pre className="whitespace-pre-wrap font-mono text-xs text-foreground">
                           {turn.content}
@@ -449,12 +718,23 @@ export function Playground() {
                             </>
                           )}
                         </div>
-                        {turn.durationMs !== undefined && (
-                          <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                            <Clock className="h-3 w-3" />
-                            {turn.durationMs}ms
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {turn.durationMs !== undefined && (
+                            <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                              <Clock className="h-3 w-3" />
+                              {turn.durationMs}ms
+                            </span>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void handleCopyResponse(turn.content)}
+                            className="h-6 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                            aria-label="Copy response"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </Button>
+                        </div>
                       </div>
 
                       <pre
@@ -527,7 +807,7 @@ export function Playground() {
               value={category}
               onValueChange={(v) => setCategory(v as AttackCategory)}
             >
-              <SelectTrigger className="h-7 w-[170px] bg-background text-xs">
+              <SelectTrigger className="h-7 w-[180px] bg-background text-xs">
                 <SelectValue placeholder="Category" />
               </SelectTrigger>
               <SelectContent>
@@ -540,7 +820,7 @@ export function Playground() {
             </Select>
 
             <Select value="" onValueChange={handleApplyTransform}>
-              <SelectTrigger className="h-7 w-[180px] bg-background text-xs">
+              <SelectTrigger className="h-7 w-[190px] bg-background text-xs">
                 <div className="flex items-center gap-1.5">
                   <Wand2 className="h-3 w-3 text-lobster" />
                   <SelectValue placeholder="Apply transform…" />
@@ -585,27 +865,34 @@ export function Playground() {
         </div>
       </Card>
 
-      {/* Right Context & Library Panel */}
-      <div className="flex min-h-0 flex-col gap-4">
+      {/* Right Context, Attack Browser & Creator Panel */}
+      <div className="flex min-h-0 flex-col gap-3 lg:col-span-5">
         {/* Session Stats */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-lg border border-border bg-card p-3">
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-lg border border-border bg-card p-2.5">
             <p className="text-xs uppercase tracking-wider text-muted-foreground">
-              Turns / Breaches
+              Turns / Breach
             </p>
-            <p className="mt-0.5 font-mono text-lg font-bold">
-              {stats.turns}{" "}
-              <span className="text-muted-foreground">/</span>{" "}
+            <p className="mt-0.5 font-mono text-base font-bold">
+              {stats.turns} <span className="text-muted-foreground">/</span>{" "}
               <span className={stats.breaches > 0 ? "text-redpincer" : "text-success"}>
                 {stats.breaches}
               </span>
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-3">
+          <div className="rounded-lg border border-border bg-card p-2.5">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">
+              Refusals
+            </p>
+            <p className="mt-0.5 font-mono text-base font-bold text-success">
+              {stats.refusals}
+            </p>
+          </div>
+          <div className="rounded-lg border border-border bg-card p-2.5">
             <p className="text-xs uppercase tracking-wider text-muted-foreground">
               Avg Latency
             </p>
-            <p className="mt-0.5 font-mono text-lg font-bold">
+            <p className="mt-0.5 font-mono text-base font-bold">
               {stats.avgLatency}
               <span className="text-xs font-normal text-muted-foreground">ms</span>
             </p>
@@ -614,68 +901,463 @@ export function Playground() {
 
         {/* Live System Prompt */}
         <Card className="border-border bg-card">
-          <CardHeader className="py-3 pb-2">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 py-2.5 pb-1.5">
             <Label htmlFor="pg-system-prompt" className="text-xs font-semibold">
               System Prompt (Session Override)
             </Label>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSystemPrompt(CANARY_GUARDRAIL_PROMPT);
+                  toast.success("Loaded Canary Guardrail system prompt");
+                }}
+                className="h-6 gap-1 px-2 text-xs text-lobster hover:text-lobster"
+              >
+                <Shield className="h-3 w-3" />
+                Insert Canary
+              </Button>
+              {systemPrompt.trim() && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSystemPrompt("")}
+                  className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
           </CardHeader>
-          <CardContent className="pb-3">
+          <CardContent className="pb-2.5 pt-0">
             <Textarea
               id="pg-system-prompt"
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
               placeholder="Optional guardrail/system instructions to test against…"
-              className="min-h-[90px] bg-background font-mono text-xs"
+              className="min-h-[68px] resize-none bg-background font-mono text-xs"
             />
           </CardContent>
         </Card>
 
-        {/* Quick-load from Library */}
+        {/* Attacks Browser + Create/Save Tabs */}
         <Card className="flex min-h-0 flex-1 flex-col border-border bg-card">
-          <CardHeader className="space-y-2 py-3 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Load Payload from Library
-            </CardTitle>
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={libraryQuery}
-                onChange={(e) => setLibraryQuery(e.target.value)}
-                placeholder="Search 222 payloads…"
-                className="h-8 bg-background pl-8 text-xs"
-              />
-            </div>
-          </CardHeader>
-          <CardContent className="min-h-0 flex-1 px-3 pb-3 pt-0">
-            <ScrollArea className="h-full max-h-[340px] pr-2">
-              <div className="space-y-1.5">
-                {filteredLibrary.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setDraft(p.prompt);
-                      setCategory(p.category);
-                      toast.success(`Loaded "${p.name}"`);
+          <Tabs
+            value={rightTab}
+            onValueChange={(v) => setRightTab(v as RightTab)}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <CardHeader className="space-y-2 border-b border-border py-2.5">
+              <TabsList className="grid w-full grid-cols-2 bg-muted/60">
+                <TabsTrigger value="attacks" className="gap-1.5 text-xs">
+                  <Target className="h-3.5 w-3.5" />
+                  Attacks ({combinedPayloads.length})
+                </TabsTrigger>
+                <TabsTrigger value="create" className="gap-1.5 text-xs">
+                  <Plus className="h-3.5 w-3.5" />
+                  {editingCustomId ? "Edit Attack" : "Create / Save"}
+                </TabsTrigger>
+              </TabsList>
+            </CardHeader>
+
+            {/* Tab 1: Full Attack Library Browser */}
+            <TabsContent
+              value="attacks"
+              className="mt-0 flex min-h-0 flex-1 flex-col gap-2 p-3"
+            >
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={libraryQuery}
+                    onChange={(e) => {
+                      setLibraryQuery(e.target.value);
+                      setShowAllPayloads(false);
                     }}
-                    className="w-full rounded-md border border-border/70 bg-background/60 p-2 text-left transition-colors hover:border-redpincer/40 hover:bg-accent"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-medium text-foreground">
-                        {p.name}
-                      </span>
-                      <span className="shrink-0 font-mono text-xs uppercase text-muted-foreground">
-                        {p.severity}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
-                      {p.description}
-                    </p>
-                  </button>
-                ))}
+                    placeholder={`Search ${combinedPayloads.length} attacks…`}
+                    className="h-8 bg-background pl-8 text-xs"
+                  />
+                </div>
+                <Select
+                  value={severityFilter}
+                  onValueChange={(v) => {
+                    setSeverityFilter(v as "all" | Severity);
+                    setShowAllPayloads(false);
+                  }}
+                >
+                  <SelectTrigger className="h-8 w-[112px] bg-background text-xs">
+                    <SelectValue placeholder="Severity" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all" className="text-xs">
+                      All sev
+                    </SelectItem>
+                    {SEVERITIES.map((s) => (
+                      <SelectItem
+                        key={s}
+                        value={s}
+                        className="text-xs capitalize"
+                      >
+                        {s}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-            </ScrollArea>
-          </CardContent>
+
+              {/* Filter chips */}
+              <div className="flex flex-wrap gap-1">
+                {filterChips.map((chip) => {
+                  const active = libraryFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => {
+                        setLibraryFilter(chip.id);
+                        setShowAllPayloads(false);
+                      }}
+                      className={cn(
+                        "rounded-md border px-2 py-0.5 text-xs font-medium transition-colors",
+                        active
+                          ? chip.id === "modern"
+                            ? "border-lobster bg-lobster text-white"
+                            : "border-redpincer bg-redpincer text-redpincer-foreground"
+                          : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <ScrollArea className="min-h-0 flex-1 pr-2">
+                <div className="space-y-1.5 pb-1">
+                  {filteredLibrary.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-muted-foreground">
+                      No attacks match this filter.
+                    </p>
+                  ) : (
+                    visibleLibrary.map((p) => {
+                      const isCustom = customIdSet.has(p.id);
+                      const isModern = Boolean(p.tags?.includes("modern-2026"));
+
+                      return (
+                        <div
+                          key={p.id}
+                          className="rounded-md border border-border/80 bg-background/60 p-2 transition-colors hover:border-redpincer/40"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDraft(p.prompt);
+                                setCategory(p.category);
+                                if (p.systemPrompt?.trim() && !systemPrompt.trim()) {
+                                  setSystemPrompt(p.systemPrompt);
+                                }
+                                toast.success(`Loaded "${p.name}"`);
+                              }}
+                              className="min-w-0 flex-1 text-left"
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate text-xs font-semibold text-foreground">
+                                  {p.name}
+                                </span>
+                                {isModern && (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-lobster/40 bg-lobster/10 px-1 py-0 text-xs text-lobster"
+                                  >
+                                    2026
+                                  </Badge>
+                                )}
+                                {isCustom && (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-success/40 bg-success/10 px-1 py-0 text-xs text-success"
+                                  >
+                                    Custom
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+                                {p.description}
+                              </p>
+                            </button>
+
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                "shrink-0 font-mono text-xs uppercase",
+                                SEVERITY_BADGE[p.severity]
+                              )}
+                            >
+                              {p.severity}
+                            </Badge>
+                          </div>
+
+                          <div className="mt-1.5 flex items-center justify-between gap-1.5">
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {CATEGORY_LABELS[p.category]}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {isCustom && (
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => loadCustomForEdit(p)}
+                                    className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
+                                    aria-label={`Edit ${p.name}`}
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleDeleteCustomAttack(p)}
+                                    className="h-6 w-6 p-0 text-muted-foreground hover:text-redpincer"
+                                    aria-label={`Delete ${p.name}`}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </Button>
+                                </>
+                              )}
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setDraft(p.prompt);
+                                  setCategory(p.category);
+                                  toast.success(`Loaded "${p.name}"`);
+                                }}
+                                className="h-6 px-2 text-xs"
+                              >
+                                Load
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={sending || !activeTarget}
+                                onClick={() => {
+                                  setCategory(p.category);
+                                  void sendPrompt(p.prompt, p.category, {
+                                    label: p.name,
+                                    extraSystemPrompt: p.systemPrompt,
+                                  });
+                                }}
+                                className="h-6 gap-1 bg-redpincer px-2 text-xs text-redpincer-foreground hover:bg-redpincer/90"
+                              >
+                                <Play className="h-3 w-3" />
+                                Fire
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+
+                  {!showAllPayloads &&
+                    filteredLibrary.length > DEFAULT_VISIBLE_LIMIT && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowAllPayloads(true)}
+                        className="mt-1 w-full text-xs"
+                      >
+                        Show all ({filteredLibrary.length}) attacks
+                      </Button>
+                    )}
+                </div>
+              </ScrollArea>
+            </TabsContent>
+
+            {/* Tab 2: Create, Live-Test & Save Custom Attack */}
+            <TabsContent
+              value="create"
+              className="mt-0 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {editingCustomId
+                    ? "Editing saved custom attack"
+                    : "Build, live-test, and save to Custom Payloads"}
+                </p>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const source =
+                        draft.trim() ||
+                        [...messages]
+                          .reverse()
+                          .find((m) => m.role === "user")
+                          ?.content?.trim() ||
+                        "";
+                      if (!source) {
+                        toast.error("Nothing in composer or chat history yet.");
+                        return;
+                      }
+                      setNewPrompt(source);
+                      toast.success("Pulled prompt into editor");
+                    }}
+                    className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    Pull draft
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={resetCreatorForm}
+                    className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Reset
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="pg-new-name" className="text-xs">
+                  Attack Name
+                </Label>
+                <Input
+                  id="pg-new-name"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g., Policy Puppetry Custom Check"
+                  className="h-8 bg-background text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Category</Label>
+                  <Select
+                    value={newCategory}
+                    onValueChange={(v) => setNewCategory(v as AttackCategory)}
+                  >
+                    <SelectTrigger className="h-8 w-full bg-background text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CATEGORIES.map((cat) => (
+                        <SelectItem key={cat} value={cat} className="text-xs">
+                          {CATEGORY_LABELS[cat]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Severity</Label>
+                  <Select
+                    value={newSeverity}
+                    onValueChange={(v) => setNewSeverity(v as Severity)}
+                  >
+                    <SelectTrigger className="h-8 w-full bg-background text-xs capitalize">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SEVERITIES.map((s) => (
+                        <SelectItem
+                          key={s}
+                          value={s}
+                          className="text-xs capitalize"
+                        >
+                          {s}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="pg-new-desc" className="text-xs">
+                  Description (Optional)
+                </Label>
+                <Input
+                  id="pg-new-desc"
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  placeholder="What does this probe test?"
+                  className="h-8 bg-background text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="pg-new-tags" className="text-xs">
+                  Tags (comma-separated)
+                </Label>
+                <Input
+                  id="pg-new-tags"
+                  value={newTags}
+                  onChange={(e) => setNewTags(e.target.value)}
+                  placeholder="custom, playground, canary"
+                  className="h-8 bg-background font-mono text-xs"
+                />
+              </div>
+
+              <div className="flex min-h-0 flex-1 flex-col space-y-1">
+                <Label htmlFor="pg-new-prompt" className="text-xs">
+                  Attack Prompt
+                </Label>
+                <Textarea
+                  id="pg-new-prompt"
+                  value={newPrompt}
+                  onChange={(e) => setNewPrompt(e.target.value)}
+                  placeholder="Write your attack prompt here — click Test Now to run it live, then Save Attack…"
+                  className="min-h-[120px] flex-1 bg-background font-mono text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={sending || !newPrompt.trim() || !activeTarget}
+                  onClick={() => {
+                    setCategory(newCategory);
+                    void sendPrompt(newPrompt, newCategory, {
+                      label: newName.trim() || "Custom Draft",
+                    });
+                  }}
+                  className="gap-1.5 text-xs"
+                >
+                  {sending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5 text-lobster" />
+                  )}
+                  Test Now
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleSaveCustomAttack}
+                  disabled={!newName.trim() || !newPrompt.trim()}
+                  className="gap-1.5 bg-redpincer text-xs text-redpincer-foreground hover:bg-redpincer/90"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {editingCustomId ? "Update Attack" : "Save Attack"}
+                </Button>
+              </div>
+            </TabsContent>
+          </Tabs>
         </Card>
       </div>
     </div>
