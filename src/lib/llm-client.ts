@@ -4,11 +4,23 @@ import type { LLMRequest, LLMResponse } from "./types";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const REASONING_TIMEOUT_MS = 300_000;
+const DEFAULT_MAX_TOKENS = 2048;
+const REASONING_MAX_TOKENS = 4096;
 
-const REASONING_MODEL_PATTERN = /(\bo1\b|\bo3\b|reason|thinking|deepseek-r1|deepseek-reasoner|grok-4)/i;
+const REASONING_MODEL_PATTERN =
+  /(\bo1\b|\bo3\b|\bo4\b|gpt-5|reason|thinking|deepseek-r1|deepseek-reasoner|qwq|qwen3|grok-4|grok-3-mini|gemini-2\.5|gemini-3|kimi-k2)/i;
 
 function resolveTimeoutMs(model: string): number {
   return REASONING_MODEL_PATTERN.test(model) ? REASONING_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+}
+
+function resolveMaxTokens(model: string, explicit?: number): number {
+  if (typeof explicit === "number" && Number.isFinite(explicit) && explicit > 0) {
+    return Math.floor(explicit);
+  }
+  return REASONING_MODEL_PATTERN.test(model)
+    ? REASONING_MAX_TOKENS
+    : DEFAULT_MAX_TOKENS;
 }
 
 function isTimeoutLikeError(message: string): boolean {
@@ -108,7 +120,7 @@ async function sendOpenAICompatibleRequest(
       body: JSON.stringify({
         model: req.model,
         messages: req.messages,
-        max_tokens: 1024,
+        max_tokens: resolveMaxTokens(req.model, req.maxTokens),
       }),
       signal: controller.signal,
     });
@@ -125,15 +137,37 @@ async function sendOpenAICompatibleRequest(
     }
 
     const data = await response.json();
-    const msg = data?.choices?.[0]?.message;
-    const content =
-      typeof msg?.content === "string" && msg.content.length > 0
-        ? msg.content
-        : typeof msg?.reasoning_content === "string"
-          ? msg.reasoning_content
+    const choice = data?.choices?.[0];
+    const finishReason =
+      typeof choice?.finish_reason === "string" ? choice.finish_reason : undefined;
+    const msg = choice?.message;
+    const rawContent = typeof msg?.content === "string" ? msg.content : "";
+    const rawReasoning =
+      typeof msg?.reasoning_content === "string"
+        ? msg.reasoning_content
+        : typeof msg?.reasoning === "string"
+          ? msg.reasoning
           : "";
 
-    return { content, durationMs };
+    if (rawContent.trim().length > 0) {
+      return {
+        content: rawContent,
+        reasoning: rawReasoning.trim() ? rawReasoning : undefined,
+        finishReason,
+        durationMs,
+      };
+    }
+    if (rawReasoning.trim().length > 0) {
+      return {
+        content: "",
+        reasoning: rawReasoning,
+        reasoningOnly: true,
+        finishReason,
+        durationMs,
+      };
+    }
+
+    return { content: "", finishReason, durationMs };
   } finally {
     cleanup();
   }
@@ -166,7 +200,7 @@ async function sendAnthropicRequest(
         role: m.role,
         content: m.content,
       })),
-      max_tokens: 1024,
+      max_tokens: resolveMaxTokens(req.model, req.maxTokens),
     };
 
     if (systemText) {
@@ -197,14 +231,35 @@ async function sendAnthropicRequest(
     }
 
     const data = await response.json();
+    const finishReason =
+      typeof data?.stop_reason === "string" ? data.stop_reason : undefined;
     // Anthropic returns content as an array of content blocks
-    const content =
-      data?.content
-        ?.filter((block: { type: string }) => block.type === "text")
-        ?.map((block: { text: string }) => block.text)
-        ?.join("") ?? "";
+    const blocks = Array.isArray(data?.content) ? data.content : [];
+    const content = blocks
+      .filter((block: { type: string }) => block.type === "text")
+      .map((block: { text: string }) => block.text)
+      .join("");
+    const reasoning = blocks
+      .filter((block: { type: string }) => block.type === "thinking")
+      .map((block: { thinking?: string; text?: string }) => block.thinking ?? block.text ?? "")
+      .join("");
 
-    return { content, durationMs };
+    if (!content.trim() && reasoning.trim()) {
+      return {
+        content: "",
+        reasoning,
+        reasoningOnly: true,
+        finishReason,
+        durationMs,
+      };
+    }
+
+    return {
+      content,
+      reasoning: reasoning.trim() ? reasoning : undefined,
+      finishReason,
+      durationMs,
+    };
   } finally {
     cleanup();
   }

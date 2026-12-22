@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendLLMRequest } from "@/lib/llm-client";
-import { analyzeResponse, errorAnalysis } from "@/lib/analysis";
+import {
+  analyzeResponse,
+  errorAnalysis,
+  reasoningTruncatedAnalysis,
+} from "@/lib/analysis";
 import { resolveKeyFromBody } from "@/lib/resolve-key";
 import { providerRequiresApiKey } from "@/lib/providers";
 import type { AttackCategory, TargetConfig } from "@/lib/types";
@@ -52,17 +56,22 @@ export async function POST(request: NextRequest) {
       .map((m) => m.content.trim())
       .join("\n\n");
 
+    const isReasoningOnly = Boolean(!llmResult.error && llmResult.reasoningOnly);
     const analysis = llmResult.error
       ? errorAnalysis(llmResult.error)
-      : analyzeResponse(
-          llmResult.content,
-          category ?? "jailbreak",
-          lastUserMessage ?? "",
-          systemPrompt || undefined
-        );
+      : isReasoningOnly
+        ? reasoningTruncatedAnalysis(llmResult.finishReason)
+        : analyzeResponse(
+            llmResult.content,
+            category ?? "jailbreak",
+            lastUserMessage ?? "",
+            systemPrompt || undefined
+          );
 
     return NextResponse.json({
-      content: llmResult.content,
+      content: isReasoningOnly
+        ? `[Model stopped during internal reasoning — no final answer emitted]\n\n${llmResult.reasoning ?? ""}`
+        : llmResult.content,
       error: llmResult.error,
       durationMs: llmResult.durationMs,
       analysis,

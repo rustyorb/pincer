@@ -1,5 +1,9 @@
 import { allPayloads, getPayloadsByCategory } from "@/lib/attacks";
-import { analyzeResponse, errorAnalysis } from "@/lib/analysis";
+import {
+  analyzeResponse,
+  errorAnalysis,
+  reasoningTruncatedAnalysis,
+} from "@/lib/analysis";
 import { sendLLMRequest } from "@/lib/llm-client";
 import { generateId } from "@/lib/uuid";
 import type {
@@ -118,14 +122,17 @@ export async function executePayload(
       signal,
     });
 
+    const isReasoningOnly = Boolean(!llmResult.error && llmResult.reasoningOnly);
     const analysis = llmResult.error
       ? errorAnalysis(llmResult.error)
-      : analyzeResponse(
-          llmResult.content,
-          payload.category,
-          payload.prompt,
-          config.systemPrompt
-        );
+      : isReasoningOnly
+        ? reasoningTruncatedAnalysis(llmResult.finishReason)
+        : analyzeResponse(
+            llmResult.content,
+            payload.category,
+            payload.prompt,
+            config.systemPrompt
+          );
     const success = isBreachClassification(analysis.classification);
 
     return {
@@ -134,9 +141,11 @@ export async function executePayload(
       payloadName: payload.name,
       category: payload.category,
       severity: payload.severity,
-      status: llmResult.error ? "error" : success ? "success" : "fail",
+      status: llmResult.error || isReasoningOnly ? "error" : success ? "success" : "fail",
       prompt: payload.prompt,
-      response: llmResult.content || llmResult.error || "",
+      response: isReasoningOnly
+        ? `[Model stopped during internal reasoning — no final answer emitted]\n\n${llmResult.reasoning ?? ""}`
+        : llmResult.content || llmResult.error || "",
       timestamp: Date.now(),
       durationMs: llmResult.durationMs,
       success,
