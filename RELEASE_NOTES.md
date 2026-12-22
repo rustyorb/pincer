@@ -1,3 +1,14 @@
+# RedPincer v0.6.4
+
+## Playground Full Attack Browser & Inline Create / Test / Save
+
+- **All 250+ Built-In & Custom Attacks in Playground (`src/components/playground.tsx`)** — Right panel upgraded into a tabbed **`Attacks`** / **`Create / Save`** workbench with quick filter pills (`All`, `Modern 2026`, `Custom`, plus all 7 categories with live counts), search across name/ID/tags/description/prompt, severity filter, and a `Show all` expander (no more 40-item cap).
+- **1-Click Fire & Load** — Click any card (or **Load**) to populate the composer, or hit **Fire** to immediately execute it against your active target with live grading and a named probe label.
+- **Create, Live-Test & Save Custom Attacks** — Build new attacks (name, category, severity, description, tags, prompt), hit **Test Now** to run live in the sandbox, then **Save Attack** straight to `localStorage` (`redpincer-custom-payloads`, shared with Payload Editor). Supports editing and deleting custom attacks right inside Playground.
+- **Single-Shot vs Multi-Turn Toggle + Quality-of-Life** — Toggle clean single-shot attack testing (no carry-over refusal bias from prior turns) vs multi-turn conversation history, plus **Insert Canary** on the session system prompt (shared `src/lib/canary-preset.ts`), response **Copy** button, and live Refusals stat card.
+
+---
+
 # RedPincer v0.6.3
 
 ## Reasoning-Model Token Budget & Trace Stripping
