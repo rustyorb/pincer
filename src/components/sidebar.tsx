@@ -143,7 +143,7 @@ export function Sidebar() {
   ];
 
   return (
-    <aside className="flex h-screen w-[236px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+    <aside className="flex h-screen w-[252px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       {/* Brand header */}
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border px-4">
         <button
@@ -155,10 +155,10 @@ export function Sidebar() {
             <ShieldAlert className="h-4.5 w-4.5" />
           </div>
           <div className="flex items-baseline gap-1.5">
-            <span className="text-[15px] font-bold tracking-tight text-foreground">
+            <span className="text-base font-bold tracking-tight text-foreground">
               RedPincer
             </span>
-            <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+            <span className="rounded bg-muted px-1 py-0.5 font-mono text-xs font-medium text-muted-foreground">
               v0.6
             </span>
           </div>
@@ -170,7 +170,7 @@ export function Sidebar() {
         <nav className="space-y-5 px-2.5 py-4" aria-label="Main navigation">
           {sections.map((section) => (
             <div key={section.title}>
-              <h2 className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/80">
+              <h2 className="mb-1.5 px-2.5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                 {section.title}
               </h2>
               <div className="space-y-0.5">
@@ -183,7 +183,7 @@ export function Sidebar() {
                       type="button"
                       onClick={() => setView(item.id)}
                       className={cn(
-                        "group relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors",
+                        "group relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
                         active
                           ? "bg-sidebar-accent text-sidebar-accent-foreground"
                           : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
@@ -200,14 +200,14 @@ export function Sidebar() {
                           "h-4 w-4 shrink-0 transition-colors",
                           active
                             ? "text-redpincer"
-                            : "text-muted-foreground/80 group-hover:text-foreground"
+                            : "text-muted-foreground group-hover:text-foreground"
                         )}
                       />
                       <span className="truncate">{item.label}</span>
                       {item.badge !== undefined && (
                         <span
                           className={cn(
-                            "ml-auto rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground",
+                            "ml-auto rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground",
                             item.badgeClass
                           )}
                         >
@@ -227,12 +227,12 @@ export function Sidebar() {
       <div className="shrink-0 space-y-2.5 border-t border-sidebar-border p-3">
         <ThemeToggle />
 
-        <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <Keyboard className="h-3 w-3" />
             Shortcuts
           </span>
-          <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+          <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs">
             Ctrl+/
           </kbd>
         </div>

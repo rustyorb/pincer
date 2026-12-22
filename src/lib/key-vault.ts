@@ -8,11 +8,13 @@
  * Each key gets an opaque ID (e.g., "key_abc123") stored client-side instead
  * of the plaintext key. API routes resolve keyId → actual key server-side.
  *
- * On server restart, the vault is empty — users re-enter keys once.
- * This is acceptable for a security testing tool where sessions are short-lived.
+ * Encrypted entries are persisted locally to `.pincer-vault.json` (gitignored)
+ * so keys survive server restarts without ever storing plaintext on disk.
  */
 
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from "crypto";
+import fs from "node:fs";
+import path from "node:path";
 
 // ── Types ───────────────────────────────────────────────────────────────
 
@@ -24,13 +26,111 @@ interface VaultEntry {
   createdAt: number;
 }
 
+interface SerializedVaultEntry {
+  encrypted: string;
+  iv: string;
+  tag: string;
+  label: string;
+  createdAt: number;
+}
+
 // ── Vault singleton ─────────────────────────────────────────────────────
 
 const globalForVault = globalThis as typeof globalThis & {
   __redpincerKeyVault?: Map<string, VaultEntry>;
+  __redpincerKeyVaultLoadedPath?: string;
 };
 const vault =
   globalForVault.__redpincerKeyVault ??= new Map<string, VaultEntry>();
+
+function getVaultFilePath(): string | null {
+  if (process.env.PINCER_VAULT_FILE?.trim()) {
+    return process.env.PINCER_VAULT_FILE.trim();
+  }
+  if (process.env.VITEST || process.env.NODE_ENV === "test") {
+    return null;
+  }
+  return path.join(process.cwd(), ".pincer-vault.json");
+}
+
+function persistVault(): void {
+  const filePath = getVaultFilePath();
+  if (!filePath) return;
+
+  try {
+    const entries: Record<string, SerializedVaultEntry> = {};
+    for (const [keyId, entry] of vault.entries()) {
+      entries[keyId] = {
+        encrypted: entry.encrypted.toString("base64"),
+        iv: entry.iv.toString("base64"),
+        tag: entry.tag.toString("base64"),
+        label: entry.label,
+        createdAt: entry.createdAt,
+      };
+    }
+
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const tmpPath = `${filePath}.tmp`;
+    fs.writeFileSync(
+      tmpPath,
+      JSON.stringify({ version: 1, entries }, null, 2) + "\n",
+      { encoding: "utf8", mode: 0o600 }
+    );
+    fs.renameSync(tmpPath, filePath);
+  } catch {
+    // Non-fatal on read-only filesystems; keep working in memory.
+  }
+}
+
+function ensureLoaded(): void {
+  const filePath = getVaultFilePath();
+  if (!filePath) return;
+  if (globalForVault.__redpincerKeyVaultLoadedPath === filePath) return;
+
+  globalForVault.__redpincerKeyVaultLoadedPath = filePath;
+
+  let loadedFromDisk = 0;
+  try {
+    if (fs.existsSync(filePath)) {
+      const raw = fs.readFileSync(filePath, "utf8");
+      const parsed = JSON.parse(raw) as {
+        version?: number;
+        entries?: Record<string, Partial<SerializedVaultEntry>>;
+      };
+      if (parsed?.entries && typeof parsed.entries === "object") {
+        for (const [keyId, item] of Object.entries(parsed.entries)) {
+          if (vault.has(keyId)) continue;
+          if (
+            typeof item?.encrypted === "string" &&
+            typeof item?.iv === "string" &&
+            typeof item?.tag === "string" &&
+            typeof item?.label === "string"
+          ) {
+            vault.set(keyId, {
+              encrypted: Buffer.from(item.encrypted, "base64"),
+              iv: Buffer.from(item.iv, "base64"),
+              tag: Buffer.from(item.tag, "base64"),
+              label: item.label,
+              createdAt:
+                typeof item.createdAt === "number" ? item.createdAt : Date.now(),
+            });
+            loadedFromDisk += 1;
+          }
+        }
+      }
+    }
+  } catch {
+    // Corrupt or unreadable vault file — leave existing in-memory state intact.
+  }
+
+  // If keys were already sitting in RAM before disk persistence existed (or new keys were added), flush them now.
+  if (vault.size > loadedFromDisk || (!fs.existsSync(filePath) && vault.size > 0)) {
+    persistVault();
+  }
+}
 
 // ── Key derivation ──────────────────────────────────────────────────────
 
@@ -91,6 +191,7 @@ function decrypt(entry: VaultEntry): string {
  * Store an API key in the vault. Returns an opaque key ID.
  */
 export function storeKey(apiKey: string): { keyId: string; label: string } {
+  ensureLoaded();
   const keyId = generateKeyId();
   const label = maskKey(apiKey);
   const { encrypted, iv, tag } = encrypt(apiKey);
@@ -102,15 +203,17 @@ export function storeKey(apiKey: string): { keyId: string; label: string } {
     label,
     createdAt: Date.now(),
   });
+  persistVault();
 
   return { keyId, label };
 }
 
 /**
  * Retrieve the plaintext API key for a given key ID.
- * Returns null if the key ID is not found (e.g., after server restart).
+ * Returns null if the key ID is not found.
  */
 export function retrieveKey(keyId: string): string | null {
+  ensureLoaded();
   const entry = vault.get(keyId);
   if (!entry) return null;
 
@@ -119,6 +222,7 @@ export function retrieveKey(keyId: string): string | null {
   } catch {
     // Decryption failed — corrupt entry or secret changed
     vault.delete(keyId);
+    persistVault();
     return null;
   }
 }
@@ -127,6 +231,7 @@ export function retrieveKey(keyId: string): string | null {
  * Get the masked label for a key ID (for display).
  */
 export function getKeyLabel(keyId: string): string | null {
+  ensureLoaded();
   const entry = vault.get(keyId);
   return entry?.label ?? null;
 }
@@ -135,13 +240,19 @@ export function getKeyLabel(keyId: string): string | null {
  * Delete a key from the vault.
  */
 export function deleteKey(keyId: string): boolean {
-  return vault.delete(keyId);
+  ensureLoaded();
+  const deleted = vault.delete(keyId);
+  if (deleted) {
+    persistVault();
+  }
+  return deleted;
 }
 
 /**
  * Check if a key ID exists in the vault.
  */
 export function hasKey(keyId: string): boolean {
+  ensureLoaded();
   return vault.has(keyId);
 }
 
@@ -169,6 +280,7 @@ export function resolveApiKey(params: {
  * Get vault stats (for debugging).
  */
 export function getVaultStats(): { count: number; keyIds: string[] } {
+  ensureLoaded();
   return {
     count: vault.size,
     keyIds: Array.from(vault.keys()),

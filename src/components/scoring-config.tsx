@@ -7,6 +7,7 @@
 
 import { useState, useMemo, useRef } from "react";
 import { useStore } from "@/lib/store";
+import { copyToClipboard } from "@/lib/clipboard";
 import {
   DEFAULT_RUBRIC,
   scoreRun,
@@ -249,7 +250,7 @@ export function ScoringConfig() {
 
   const handleCopyJson = () => {
     const json = exportRubric({ ...rubric, name: rubricName });
-    navigator.clipboard.writeText(json);
+    void copyToClipboard(json);
   };
 
   return (

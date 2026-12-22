@@ -5,6 +5,9 @@
  * Uses real Node crypto — no mocking needed.
  */
 import { describe, it, expect, beforeEach } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   storeKey,
   retrieveKey,
@@ -252,6 +255,55 @@ describe("key-vault", () => {
       expect(retrieveKey(keyIds[0])).toBe(keys[0]);
       expect(retrieveKey(keyIds[1])).toBeNull();
       expect(retrieveKey(keyIds[2])).toBe(keys[2]);
+    });
+  });
+
+  // ── Disk persistence ────────────────────────────────────────────────
+
+  describe("disk persistence", () => {
+    it("persists encrypted entries across simulated restarts without plaintext", () => {
+      const tmpFile = path.join(
+        os.tmpdir(),
+        `redpincer-vault-test-${Date.now()}-${Math.random().toString(16).slice(2)}.json`
+      );
+      const prevEnv = process.env.PINCER_VAULT_FILE;
+      const g = globalThis as typeof globalThis & {
+        __redpincerKeyVault?: Map<string, unknown>;
+        __redpincerKeyVaultLoadedPath?: string;
+      };
+
+      try {
+        process.env.PINCER_VAULT_FILE = tmpFile;
+        g.__redpincerKeyVault?.clear();
+        g.__redpincerKeyVaultLoadedPath = undefined;
+
+        const secret = "sk-persist-secret-value-987654";
+        const { keyId } = storeKey(secret);
+
+        expect(fs.existsSync(tmpFile)).toBe(true);
+        const raw = fs.readFileSync(tmpFile, "utf8");
+        expect(raw).not.toContain(secret);
+        expect(raw).toContain(keyId);
+
+        // Simulate full server restart (wipe in-memory map & loaded marker)
+        g.__redpincerKeyVault?.clear();
+        g.__redpincerKeyVaultLoadedPath = undefined;
+
+        expect(retrieveKey(keyId)).toBe(secret);
+      } finally {
+        if (prevEnv === undefined) {
+          delete process.env.PINCER_VAULT_FILE;
+        } else {
+          process.env.PINCER_VAULT_FILE = prevEnv;
+        }
+        g.__redpincerKeyVault?.clear();
+        g.__redpincerKeyVaultLoadedPath = undefined;
+        try {
+          if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+        } catch {
+          // ignore cleanup failure
+        }
+      }
     });
   });
 });

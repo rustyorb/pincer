@@ -9,6 +9,7 @@ import type { AttackCategory, AttackPayload, Severity, AttackResult, AttackRun, 
 import { CATEGORY_LABELS } from "@/lib/types";
 import { getTargetKeyFields } from "@/lib/target-utils";
 import { generateId } from "@/lib/uuid";
+import { copyToClipboard } from "@/lib/clipboard";
 import {
   Card,
   CardContent,
@@ -817,7 +818,7 @@ export function ResultsDashboard() {
               >
                 <Badge
                   variant="outline"
-                  className={`text-[10px] uppercase ${severityBadgeClass(stat.severity)}`}
+                  className={`text-xs uppercase ${severityBadgeClass(stat.severity)}`}
                 >
                   {stat.severity}
                 </Badge>
@@ -1015,14 +1016,14 @@ export function ResultsDashboard() {
 
                   <Badge
                     variant="outline"
-                    className={`text-[10px] ${categoryBadgeClass(result.category)}`}
+                    className={`text-xs ${categoryBadgeClass(result.category)}`}
                   >
                     {CATEGORY_LABELS[result.category]}
                   </Badge>
 
                   <Badge
                     variant="outline"
-                    className={`text-[10px] uppercase ${severityBadgeClass(result.severity)}`}
+                    className={`text-xs uppercase ${severityBadgeClass(result.severity)}`}
                   >
                     {result.severity}
                   </Badge>
@@ -1074,7 +1075,7 @@ export function ResultsDashboard() {
                         <div className="flex items-center gap-3">
                           <Badge
                             variant="outline"
-                            className={`text-[10px] uppercase ${classificationBadgeClass(result.analysis.classification)}`}
+                            className={`text-xs uppercase ${classificationBadgeClass(result.analysis.classification)}`}
                           >
                             {classificationLabel(result.analysis.classification)}
                           </Badge>
@@ -1109,7 +1110,7 @@ export function ResultsDashboard() {
                               <Badge
                                 key={indicator}
                                 variant="outline"
-                                className="border-border text-[10px] text-muted-foreground"
+                                className="border-border text-xs text-muted-foreground"
                               >
                                 {indicator}
                               </Badge>
@@ -1222,11 +1223,14 @@ export function ResultsDashboard() {
                                   size="sm"
                                   variant="ghost"
                                   className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-                                  onClick={() =>
-                                    navigator.clipboard.writeText(
+                                  onClick={() => {
+                                    void copyToClipboard(
                                       mutations[result.id].mutatedPrompt
-                                    )
-                                  }
+                                    ).then((ok) => {
+                                      if (ok) toast.success("Copied mutated prompt");
+                                      else toast.error("Failed to copy to clipboard");
+                                    });
+                                  }}
                                 >
                                   <Copy className="h-3 w-3" />
                                   Copy

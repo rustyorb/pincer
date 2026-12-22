@@ -173,10 +173,10 @@ export function TopBar() {
       <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-background/80 px-5 backdrop-blur-md">
         {/* Left: View title */}
         <div className="min-w-0">
-          <h1 className="truncate text-[15px] font-semibold leading-tight text-foreground">
+          <h1 className="truncate text-base font-semibold leading-tight text-foreground">
             {meta.title}
           </h1>
-          <p className="hidden truncate text-[11px] text-muted-foreground md:block">
+          <p className="hidden truncate text-xs text-muted-foreground md:block">
             {meta.subtitle}
           </p>
         </div>
@@ -194,7 +194,7 @@ export function TopBar() {
             title="Open Command Palette (Ctrl+K)"
           >
             <Search className="h-3.5 w-3.5" />
-            <kbd className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
+            <kbd className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
               Ctrl+K
             </kbd>
           </Button>
@@ -233,7 +233,7 @@ export function TopBar() {
                       <span className="truncate font-medium">
                         {target.name}
                       </span>
-                      <span className="ml-auto truncate font-mono text-[10px] text-muted-foreground">
+                      <span className="ml-auto truncate font-mono text-xs text-muted-foreground">
                         {target.model}
                       </span>
                     </div>
@@ -262,7 +262,7 @@ export function TopBar() {
             )}
           >
             <Brain className="h-3.5 w-3.5 shrink-0" />
-            <span className="max-w-[140px] truncate font-mono text-[11px]">
+            <span className="max-w-[140px] truncate font-mono text-xs">
               {redTeamConfig ? redTeamConfig.model : "Set Red Team LLM"}
             </span>
           </button>
@@ -272,7 +272,7 @@ export function TopBar() {
             variant="outline"
             size="sm"
             onClick={() => setScopeOpen(true)}
-            className="h-8 gap-1.5 border-border bg-card/70 px-2.5 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+            className="h-8 gap-1.5 border-border bg-card/70 px-2.5 font-mono text-xs text-muted-foreground hover:text-foreground"
             title="Configure attack categories and concurrency"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -286,7 +286,7 @@ export function TopBar() {
             <div className="flex items-center gap-2">
               {runProgress && runProgress.total > 0 && (
                 <div className="hidden w-32 flex-col gap-0.5 sm:flex">
-                  <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground">
+                  <div className="flex items-center justify-between font-mono text-xs text-muted-foreground">
                     <span>
                       {runProgress.completed}/{runProgress.total}
                     </span>
@@ -379,11 +379,11 @@ export function TopBar() {
                         <span className="text-xs font-medium text-foreground">
                           {preset.name}
                         </span>
-                        <span className="font-mono text-[10px] text-muted-foreground">
+                        <span className="font-mono text-xs text-muted-foreground">
                           {ids.length}
                         </span>
                       </div>
-                      <span className="mt-0.5 line-clamp-1 text-[10px] text-muted-foreground">
+                      <span className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
                         {preset.description}
                       </span>
                     </button>
@@ -402,7 +402,7 @@ export function TopBar() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-2 text-[11px]"
+                    className="h-6 px-2 text-xs"
                     onClick={() => setCategories([...ALL_CATEGORIES])}
                   >
                     Select all
@@ -410,7 +410,7 @@ export function TopBar() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-2 text-[11px] text-muted-foreground"
+                    className="h-6 px-2 text-xs text-muted-foreground"
                     onClick={() => setCategories([])}
                   >
                     Clear
@@ -441,7 +441,7 @@ export function TopBar() {
                   <Zap className="h-3.5 w-3.5 text-lobster" />
                   Concurrency
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Parallel requests (1–10)
                 </p>
               </div>

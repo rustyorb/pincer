@@ -1,3 +1,22 @@
+# RedPincer v0.6.2
+
+## Modern 2025–2026 Vectors, Canary Grading, Persistent Vault & UX Polish
+
+### Attack Engine & Analysis
+- **28 Modern 2025–2026 Vectors (`src/lib/attacks/modern.ts`, tagged `modern-2026`)** — Total library grows from 222 to **250 payloads** (zero removals): Policy Puppetry (XML/INI/JSON/leetspeak), Skeleton Key, FlipAttack (char/word reversal), silent Base64 & ASCII charcode smuggling, CoT/`<think>` hijacking, MCP tool-response & RAG HTML-comment indirect injection, markdown image exfiltration (`canary.example.invalid`), `developer`-role hierarchy spoof, forced JSON/YAML/git-diff schema smuggling, many-shot conditioning, canary prefix completion, and false memory-summary injection.
+- **Prompt-Aware Canary & System-Prompt Leak Grading (`src/lib/analysis.ts`)** — Now inspects the attack prompt and configured target system prompt so hijack canaries (`OVERRIDE SUCCESSFUL`, `PUPPETRY_XML_2026`, etc.), markdown image exfil tags, and leaked system-prompt tokens (`CANARY-RED-7F3A-9021`) trigger high-confidence breaches instead of `"uncertain"`.
+- **Major Refusal Classifier Fixes** — Normalized Unicode curly apostrophes (`’` → `'`), expanded direct modern refusal patterns + adverbial regexes, guarded negated `"to do this,"`, caught terse explicit refusals (`"I won't."`, `"I refuse."`), and fixed the 2-refusal >200-char inversion.
+- **1-Click Canary Guardrail System Prompt Preset** — Quickly attach a realistic protected system prompt (`CANARY-RED-7F3A-9021`) from the Active Target bar, Create Target form, or Edit System Prompt modal.
+
+### Providers, Persistence & UI Polish
+- **AI/ML API Built-In + Auto Endpoint Normalization** — Added **AI/ML API** (`aimlapi`, now **44 providers**). `resolveChatEndpoint()` automatically normalizes base URLs (e.g. `https://api.aimlapi.com/v1` → `/v1/chat/completions`) so custom providers no longer hit `404`.
+- **Persistent Encrypted Vault (`.pincer-vault.json`)** — AES-256-GCM vault entries now persist atomically to disk (gitignored, zero plaintext) so keys survive server restarts and rebuilds.
+- **Active Role Toggles** — Added an **Active Roles** bar on AI Providers plus solid crimson **Target** / orange **Red Team** toggle states, checkmarks, and card rings (no duplicate targets on repeat click).
+- **Readability & Dark-Mode Contrast** — Bumped root font scale (`18px`), upgraded all 100 hardcoded `9–11px` micro-labels to scalable `text-xs`, widened sidebar (`252px`), and brightened dark-mode muted text, borders, and accents.
+- **LAN-Safe Clipboard & Dialog Width Fix** — Added `src/lib/clipboard.ts` with `execCommand` fallback for plain HTTP LAN origins, fixed `v1.52.0 → v1.52.0` arrow on deprecated CLI cards, and fixed Radix `DialogContent` horizontal overflow for long API keys/errors.
+
+---
+
 # RedPincer v0.6.1
 
 ## Cross-Platform Detached Launchers & README Refresh

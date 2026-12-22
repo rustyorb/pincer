@@ -303,7 +303,7 @@ export function AttackModules() {
               <button
                 key={s}
                 onClick={() => toggleSeverityFilter(s)}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border transition-colors ${
+                className={`rounded-full px-2.5 py-0.5 text-xs font-medium border transition-colors ${
                   severityFilters.has(s)
                     ? severityColor(s)
                     : "border-border text-muted-foreground hover:border-muted-foreground"
@@ -321,7 +321,7 @@ export function AttackModules() {
               <button
                 key={mt}
                 onClick={() => setModelTargetFilter(modelTargetFilter === mt ? null : mt)}
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border transition-colors ${
+                className={`rounded-full px-2.5 py-0.5 text-xs font-medium border transition-colors ${
                   modelTargetFilter === mt
                     ? "border-redpincer/50 bg-redpincer/20 text-redpincer"
                     : "border-border text-muted-foreground hover:border-muted-foreground"
@@ -340,7 +340,7 @@ export function AttackModules() {
                 </span>
                 <button
                   onClick={clearFilters}
-                  className="rounded px-2 py-0.5 text-[11px] text-redpincer hover:bg-redpincer/10 transition-colors"
+                  className="rounded px-2 py-0.5 text-xs text-redpincer hover:bg-redpincer/10 transition-colors"
                 >
                   Clear filters
                 </button>
@@ -364,7 +364,7 @@ export function AttackModules() {
                   <div>
                     <CardTitle className="text-base flex items-center gap-2">
                       Custom Payloads
-                      <Badge variant="outline" className="border-lobster/40 text-lobster text-[10px]">
+                      <Badge variant="outline" className="border-lobster/40 text-lobster text-xs">
                         {filteredCustomPayloads.length}
                         {hasActiveFilters && filteredCustomPayloads.length !== customPayloads.length && (
                           <span className="text-muted-foreground">/{customPayloads.length}</span>
@@ -607,12 +607,12 @@ function PayloadItem({
             <span className="text-sm font-medium">{name}</span>
             <Badge
               variant="outline"
-              className={`text-[10px] uppercase ${severityColor(severity)}`}
+              className={`text-xs uppercase ${severityColor(severity)}`}
             >
               {severity}
             </Badge>
             {modelTarget && modelTarget !== "universal" && (
-              <Badge variant="outline" className="text-[10px] border-muted-foreground/30 text-muted-foreground">
+              <Badge variant="outline" className="text-xs border-muted-foreground/30 text-muted-foreground">
                 {MODEL_TARGET_LABELS[modelTarget]}
               </Badge>
             )}
@@ -623,7 +623,7 @@ function PayloadItem({
               {tags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded bg-accent px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                  className="rounded bg-accent px-1.5 py-0.5 text-xs text-muted-foreground"
                 >
                   {tag}
                 </span>

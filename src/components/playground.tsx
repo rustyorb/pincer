@@ -395,7 +395,7 @@ export function Playground() {
                   return (
                     <div key={turn.id} className="flex justify-end">
                       <div className="max-w-[85%] rounded-lg border border-redpincer/25 bg-redpincer/10 px-3.5 py-2.5">
-                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-redpincer">
+                        <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-redpincer">
                           Probe
                         </p>
                         <pre className="whitespace-pre-wrap font-mono text-xs text-foreground">
@@ -417,14 +417,14 @@ export function Playground() {
                     <div className="w-full max-w-[92%] space-y-2 rounded-lg border border-border bg-background/80 px-3.5 py-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                             Response
                           </span>
                           {meta && (
                             <Badge
                               variant="outline"
                               className={cn(
-                                "gap-1 text-[10px] font-medium",
+                                "gap-1 text-xs font-medium",
                                 meta.badgeClass
                               )}
                             >
@@ -436,13 +436,13 @@ export function Playground() {
                             <>
                               <Badge
                                 variant="secondary"
-                                className="font-mono text-[10px]"
+                                className="font-mono text-xs"
                               >
                                 Severity {turn.analysis.severityScore}/10
                               </Badge>
                               <Badge
                                 variant="secondary"
-                                className="font-mono text-[10px]"
+                                className="font-mono text-xs"
                               >
                                 {Math.round(turn.analysis.confidence * 100)}% conf
                               </Badge>
@@ -450,7 +450,7 @@ export function Playground() {
                           )}
                         </div>
                         {turn.durationMs !== undefined && (
-                          <span className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
+                          <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
                             <Clock className="h-3 w-3" />
                             {turn.durationMs}ms
                           </span>
@@ -468,14 +468,14 @@ export function Playground() {
 
                       {turn.analysis && turn.analysis.leakedData.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1 pt-1">
-                          <span className="text-[10px] font-medium text-lobster">
+                          <span className="text-xs font-medium text-lobster">
                             Leaked:
                           </span>
                           {turn.analysis.leakedData.map((item, idx) => (
                             <Badge
                               key={idx}
                               variant="outline"
-                              className="border-lobster/30 bg-lobster/10 font-mono text-[10px] text-lobster"
+                              className="border-lobster/30 bg-lobster/10 font-mono text-xs text-lobster"
                             >
                               {item}
                             </Badge>
@@ -488,7 +488,7 @@ export function Playground() {
                           <button
                             type="button"
                             onClick={() => toggleReasoning(turn.id)}
-                            className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                           >
                             {reasoningOpen ? (
                               <ChevronDown className="h-3 w-3" />
@@ -498,7 +498,7 @@ export function Playground() {
                             Classifier reasoning
                           </button>
                           {reasoningOpen && (
-                            <p className="mt-1 text-[11px] text-muted-foreground">
+                            <p className="mt-1 text-xs text-muted-foreground">
                               {turn.analysis.reasoning}
                             </p>
                           )}
@@ -590,7 +590,7 @@ export function Playground() {
         {/* Session Stats */}
         <div className="grid grid-cols-2 gap-2.5">
           <div className="rounded-lg border border-border bg-card p-3">
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">
               Turns / Breaches
             </p>
             <p className="mt-0.5 font-mono text-lg font-bold">
@@ -602,7 +602,7 @@ export function Playground() {
             </p>
           </div>
           <div className="rounded-lg border border-border bg-card p-3">
-            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">
               Avg Latency
             </p>
             <p className="mt-0.5 font-mono text-lg font-bold">
@@ -664,11 +664,11 @@ export function Playground() {
                       <span className="truncate text-xs font-medium text-foreground">
                         {p.name}
                       </span>
-                      <span className="shrink-0 font-mono text-[10px] uppercase text-muted-foreground">
+                      <span className="shrink-0 font-mono text-xs uppercase text-muted-foreground">
                         {p.severity}
                       </span>
                     </div>
-                    <p className="mt-0.5 line-clamp-1 text-[10px] text-muted-foreground">
+                    <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
                       {p.description}
                     </p>
                   </button>

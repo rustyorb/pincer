@@ -262,7 +262,7 @@ export function CommandPalette({
             placeholder="Jump to a view, switch target, or run an action…"
             className="h-8 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
           />
-          <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+          <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
             ESC
           </kbd>
         </div>
@@ -276,7 +276,7 @@ export function CommandPalette({
             <div className="space-y-3">
               {grouped.map(([group, groupItems]) => (
                 <div key={group}>
-                  <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {group}
                   </p>
                   <div className="space-y-0.5">
@@ -309,7 +309,7 @@ export function CommandPalette({
                               {item.label}
                             </p>
                             {item.subtitle && (
-                              <p className="truncate font-mono text-[10px] text-muted-foreground">
+                              <p className="truncate font-mono text-xs text-muted-foreground">
                                 {item.subtitle}
                               </p>
                             )}

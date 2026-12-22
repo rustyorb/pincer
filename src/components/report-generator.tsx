@@ -33,6 +33,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
+import { copyToClipboard as writeToClipboard } from "@/lib/clipboard";
 import {
   exportRunAsJSON,
   exportRunAsCSV,
@@ -708,10 +709,10 @@ export function ReportGenerator() {
   }, [activeRun, aiSummary]);
 
   const copyToClipboard = async () => {
-    try {
-      await navigator.clipboard.writeText(report);
+    const ok = await writeToClipboard(report);
+    if (ok) {
       toast.success("Report copied to clipboard");
-    } catch {
+    } else {
       toast.error("Failed to copy to clipboard");
     }
   };

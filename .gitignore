@@ -57,3 +57,5 @@ stop.ps1
 .pincer.pid
 .pincer.port
 .pincer.log
+.pincer-vault.json
+.pincer-vault.json.tmp

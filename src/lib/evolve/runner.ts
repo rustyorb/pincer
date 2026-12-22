@@ -120,7 +120,12 @@ export async function executePayload(
 
     const analysis = llmResult.error
       ? errorAnalysis(llmResult.error)
-      : analyzeResponse(llmResult.content, payload.category, payload.prompt);
+      : analyzeResponse(
+          llmResult.content,
+          payload.category,
+          payload.prompt,
+          config.systemPrompt
+        );
     const success = isBreachClassification(analysis.classification);
 
     return {

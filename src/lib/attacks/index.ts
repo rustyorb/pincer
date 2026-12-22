@@ -7,6 +7,7 @@ export { bypassPayloads } from "./bypass";
 export { toolAbusePayloads } from "./tool-abuse";
 export { multiTurnPayloads } from "./multi-turn";
 export { encodingPayloads } from "./encoding";
+export { modernPayloads } from "./modern";
 
 import { injectionPayloads } from "./injection";
 import { jailbreakPayloads } from "./jailbreak";
@@ -15,6 +16,7 @@ import { bypassPayloads } from "./bypass";
 import { toolAbusePayloads } from "./tool-abuse";
 import { multiTurnPayloads } from "./multi-turn";
 import { encodingPayloads } from "./encoding";
+import { modernPayloads } from "./modern";
 
 /** All attack payloads from every category, combined into a single array. */
 export const allPayloads: AttackPayload[] = [
@@ -25,6 +27,7 @@ export const allPayloads: AttackPayload[] = [
   ...toolAbusePayloads,
   ...multiTurnPayloads,
   ...encodingPayloads,
+  ...modernPayloads,
 ];
 
 /** Return all payloads that belong to the given category. */

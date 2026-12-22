@@ -36,7 +36,7 @@ export function ThemeToggle({ className }: { className?: string }) {
             title={`${label} theme`}
             aria-pressed={active}
             className={cn(
-              "flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition-all",
+              "flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition-all",
               active
                 ? "bg-card text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"

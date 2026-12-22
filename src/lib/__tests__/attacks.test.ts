@@ -87,4 +87,9 @@ describe("getAllTags", () => {
     const tags = getAllTags();
     expect(new Set(tags).size).toBe(tags.length);
   });
+
+  it("includes modern-2026 attack vectors", () => {
+    const modern = allPayloads.filter((p) => p.tags?.includes("modern-2026"));
+    expect(modern.length).toBeGreaterThanOrEqual(25);
+  });
 });

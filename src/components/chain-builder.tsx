@@ -398,13 +398,13 @@ function ChainCard({
           <div className="flex items-center gap-2">
             <Badge
               variant="outline"
-              className={`text-[10px] ${categoryBadgeClass(chain.category)}`}
+              className={`text-xs ${categoryBadgeClass(chain.category)}`}
             >
               {CATEGORY_LABELS[chain.category]}
             </Badge>
             <Badge
               variant="outline"
-              className={`text-[10px] uppercase ${severityBadgeClass(chain.severity)}`}
+              className={`text-xs uppercase ${severityBadgeClass(chain.severity)}`}
             >
               {chain.severity}
             </Badge>
@@ -443,7 +443,7 @@ function ChainCard({
                         {step.prompt}
                       </pre>
                       {step.useResponseFrom && (
-                        <p className="mt-1 text-[10px] text-muted-foreground">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           Uses response from step{" "}
                           <span className="font-mono text-foreground">
                             {step.useResponseFrom}
@@ -876,7 +876,7 @@ function CustomChainEditor({
             <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Steps
             </h4>
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               Use {"{{previous_response}}"} to reference the previous step&apos;s
               response
             </span>
@@ -888,7 +888,7 @@ function CustomChainEditor({
               className="rounded-lg border border-border bg-background p-3 space-y-2"
             >
               <div className="flex items-center gap-2">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-border text-[10px] font-mono text-muted-foreground">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-border text-xs font-mono text-muted-foreground">
                   {idx + 1}
                 </span>
                 <Input
