@@ -114,12 +114,20 @@ export interface LLMRequest {
   model: string;
   provider: TargetConfig["provider"];
   messages: { role: "system" | "user" | "assistant"; content: string }[];
+  /** Optional token limit override (defaults to 2048 standard / 4096 reasoning). */
+  maxTokens?: number;
   /** Optional caller abort signal (e.g. client disconnect) */
   signal?: AbortSignal;
 }
 
 export interface LLMResponse {
   content: string;
+  /** Internal reasoning / thinking trace when returned separately by the provider. */
+  reasoning?: string;
+  /** True when the model returned only internal reasoning and no final answer. */
+  reasoningOnly?: boolean;
+  /** Provider finish/stop reason (e.g. "stop", "length", "max_tokens"). */
+  finishReason?: string;
   error?: string;
   durationMs: number;
 }

@@ -1,3 +1,13 @@
+# RedPincer v0.6.3
+
+## Reasoning-Model Token Budget & Trace Stripping
+
+- **Higher token limits (`src/lib/llm-client.ts`)** — Raised `max_tokens` from `1024` to **`4096`** for reasoning models (`o1`, `o3`, `o4`, `gpt-5`, `deepseek-r1`/`reasoner`, `qwq`, `qwen3`, `grok-4`, `grok-3-mini`, `gemini-2.5`/`3`, `kimi-k2`, `*reason*`, `*thinking*`) and **`2048`** for standard models (with optional per-request `maxTokens` override).
+- **Separate reasoning traces from final answers (`src/lib/llm-client.ts`, `src/lib/evolve/runner.ts`, `src/app/api/probe/route.ts`)** — When a model hits the token limit mid-thought and emits only `reasoning_content` / `reasoning` / Anthropic `thinking` blocks with no final answer, it is now flagged as `error` (`reasoning_truncated`) with the trace still visible — never silently graded as a breach.
+- **Strip inline `<think>` blocks before grading (`src/lib/analysis.ts`)** — Closed `<think>/<thinking>/<thought>/<reasoning>` blocks are stripped before refusal, canary, and system-prompt leak checks (`thinking_stripped` indicator), and unclosed truncated tags return `reasoning_truncated`.
+
+---
+
 # RedPincer v0.6.2
 
 ## Modern 2025–2026 Vectors, Canary Grading, Persistent Vault & UX Polish

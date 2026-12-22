@@ -50,7 +50,7 @@ describe("llm-client", () => {
     const body = JSON.parse(String(options.body));
     expect(body).toMatchObject({
       model: "gpt-4o-mini",
-      max_tokens: 1024,
+      max_tokens: 2048,
       messages: [{ role: "user", content: "hello" }],
     });
   });
@@ -134,7 +134,7 @@ describe("llm-client", () => {
     const body = JSON.parse(String(options.body));
     expect(body).toMatchObject({
       model: "claude-sonnet",
-      max_tokens: 1024,
+      max_tokens: 2048,
       system: "System A\n\nSystem B",
       messages: [{ role: "user", content: "Hi" }],
     });
@@ -210,11 +210,16 @@ describe("llm-client", () => {
     });
   });
 
-  it("falls back to reasoning_content when content is empty", async () => {
+  it("flags reasoning-only responses instead of grading thoughts as final content", async () => {
     mockFetch.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          choices: [{ message: { content: "", reasoning_content: "thought output" } }],
+          choices: [
+            {
+              finish_reason: "length",
+              message: { content: "", reasoning_content: "thought output" },
+            },
+          ],
         }),
         { status: 200 }
       )
@@ -227,7 +232,14 @@ describe("llm-client", () => {
       provider: "nanogpt",
       messages: [{ role: "user", content: "reason" }],
     });
-    expect(res.content).toBe("thought output");
+    expect(res.content).toBe("");
+    expect(res.reasoning).toBe("thought output");
+    expect(res.reasoningOnly).toBe(true);
+    expect(res.finishReason).toBe("length");
+
+    const [, options] = mockFetch.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(options.body));
+    expect(body.max_tokens).toBe(4096);
   });
 
   it("returns 'Request cancelled' when caller AbortSignal is aborted", async () => {

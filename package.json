@@ -1,6 +1,6 @@
 {
   "name": "redpincer",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "AI/LLM Red Team Suite — automated red team assessments across 44+ cloud, local & CLI LLM providers with 250+ attack payloads, canary grading, heuristic analysis, and exportable reports",
   "author": "rustyorb",
   "license": "MIT",
