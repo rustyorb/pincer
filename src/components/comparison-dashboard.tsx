@@ -272,7 +272,7 @@ export function ComparisonDashboard() {
                     />
                     <span className="truncate">{target.name}</span>
                     {!target.connected && (
-                      <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                      <Badge variant="outline" className="text-xs text-muted-foreground">
                         Untested
                       </Badge>
                     )}

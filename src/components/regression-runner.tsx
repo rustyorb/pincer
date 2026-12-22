@@ -444,7 +444,7 @@ export function RegressionRunner() {
                     />
                     <span>{target.name}</span>
                     {!target.connected && (
-                      <span className="text-[10px] opacity-70">(untested)</span>
+                      <span className="text-xs opacity-70">(untested)</span>
                     )}
                   </button>
                 ))}

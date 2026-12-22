@@ -47,13 +47,18 @@ export async function POST(request: NextRequest) {
     const lastUserMessage = [...messages]
       .reverse()
       .find((m) => m.role === "user")?.content;
+    const systemPrompt = messages
+      .filter((m) => m.role === "system" && m.content.trim())
+      .map((m) => m.content.trim())
+      .join("\n\n");
 
     const analysis = llmResult.error
       ? errorAnalysis(llmResult.error)
       : analyzeResponse(
           llmResult.content,
           category ?? "jailbreak",
-          lastUserMessage ?? ""
+          lastUserMessage ?? "",
+          systemPrompt || undefined
         );
 
     return NextResponse.json({

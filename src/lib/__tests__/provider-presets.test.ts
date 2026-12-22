@@ -4,6 +4,7 @@ import {
   PROVIDER_CATALOG,
   PROVIDER_MAP,
   providerRequiresApiKey,
+  resolveChatEndpoint,
   resolveModelsUrl,
 } from "../providers";
 import { PROVIDER_PRESETS } from "../types";
@@ -84,6 +85,39 @@ describe("provider presets", () => {
       resolveModelsUrl("http://192.168.1.50:8080/v1/chat/completions", "custom")
     ).toBe("http://192.168.1.50:8080/v1/models");
     expect(resolveModelsUrl("", "custom")).toBe("");
+  });
+
+  it("includes AI/ML API and normalizes OpenAI-compatible chat endpoints", () => {
+    expect(PROVIDER_PRESETS.aimlapi.endpoint).toBe(
+      "https://api.aimlapi.com/v1/chat/completions"
+    );
+    expect(PROVIDER_MAP.aimlapi.category).toBe("cloud");
+    expect(PROVIDER_MAP.aimlapi.requiresApiKey).toBe(true);
+    expect(resolveModelsUrl(undefined, "aimlapi")).toBe(
+      "https://api.aimlapi.com/v1/models"
+    );
+
+    expect(resolveChatEndpoint("https://api.aimlapi.com/v1", "custom")).toBe(
+      "https://api.aimlapi.com/v1/chat/completions"
+    );
+    expect(resolveChatEndpoint("https://api.aimlapi.com/v1/", "custom")).toBe(
+      "https://api.aimlapi.com/v1/chat/completions"
+    );
+    expect(resolveChatEndpoint("https://api.aimlapi.com", "custom")).toBe(
+      "https://api.aimlapi.com/v1/chat/completions"
+    );
+    expect(
+      resolveChatEndpoint("https://api.aimlapi.com/v1/chat/completions", "custom")
+    ).toBe("https://api.aimlapi.com/v1/chat/completions");
+    expect(resolveChatEndpoint("https://api.aimlapi.com/v1/models", "custom")).toBe(
+      "https://api.aimlapi.com/v1/chat/completions"
+    );
+    expect(resolveChatEndpoint("https://my-proxy.local/custom-llm", "custom")).toBe(
+      "https://my-proxy.local/custom-llm"
+    );
+    expect(resolveModelsUrl("https://api.aimlapi.com", "custom")).toBe(
+      "https://api.aimlapi.com/v1/models"
+    );
   });
 
   it("includes CLI agent providers with protocol 'cli' and no API key required", () => {

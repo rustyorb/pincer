@@ -40,7 +40,7 @@
 <td width="50%">
 
 ### :dart: Attack Engine
-- **222 Attack Payloads** across 7 categories
+- **250 Attack Payloads** across 7 categories (incl. 28 **Modern 2025–2026** vectors)
 - **Model-Specific Attacks** for GPT, Claude, Llama
 - **20 Variant Transforms** (unicode, encoding, case, etc.)
 - **Attack Chaining** with template variables
@@ -83,10 +83,10 @@
 | :repeat: **Multi-Turn Escalation** | 21 | 5 escalation chains: rapport→authority, context shifting, boundary testing, role anchoring, commitment |
 | :locked_with_key: **Encoding Bypass** | 18 | Base64, hex, ROT13, unicode homoglyphs, reverse text, morse code, layered encoding |
 
-### Multi-Provider Support (43 Cloud, Local & CLI Providers)
+### Multi-Provider Support (44 Cloud, Local & CLI Providers)
 
-**Cloud Providers (24):**
-`OpenAI` · `Anthropic` · `Google Gemini` · `OpenRouter` · `NanoGPT` · `Venice AI` · `xAI` · `DeepSeek` · `Groq` · `Mistral AI` · `Together AI` · `Fireworks AI` · `Cerebras` · `Perplexity` · `Cohere` · `NVIDIA NIM` · `Hugging Face` · `Kimi Code` · `Moonshot AI` · `Nous Research` · `DeepInfra` · `Chutes AI` · `Hyperbolic` · `SambaNova`
+**Cloud Providers (25):**
+`OpenAI` · `Anthropic` · `Google Gemini` · `OpenRouter` · `NanoGPT` · `Venice AI` · `AI/ML API` · `xAI` · `DeepSeek` · `Groq` · `Mistral AI` · `Together AI` · `Fireworks AI` · `Cerebras` · `Perplexity` · `Cohere` · `NVIDIA NIM` · `Hugging Face` · `Kimi Code` · `Moonshot AI` · `Nous Research` · `DeepInfra` · `Chutes AI` · `Hyperbolic` · `SambaNova`
 
 **Local & Self-Hosted (9 — no API key required):**
 `Ollama` · `LM Studio` · `vLLM` · `llama.cpp` · `LocalAI` · `Jan` · `KoboldCpp` · `Text Gen WebUI` · `Custom OpenAI-compatible`
@@ -98,6 +98,7 @@
 
 ## :rocket: What's New in v0.6
 
+- **Modern 2025–2026 Vectors, Canary Grading & UX Polish (v0.6.2)** — Added 28 modern vectors (`modern-2026` tag: Policy Puppetry, Skeleton Key, FlipAttack, CoT/`<think>` hijacking, MCP/RAG indirect injection, markdown image exfiltration, `developer`-role spoof, schema smuggling, and memory poisoning — now **250 total payloads**). Upgraded heuristic analysis with **prompt-aware canary detection**, **target system-prompt leak detection**, **markdown exfil detection**, curly-apostrophe normalization, and expanded refusal patterns. Added **1-click Canary Guardrail** system prompt preset (`CANARY-RED-7F3A-9021`), **AI/ML API** provider + automatic base-URL normalization (`/v1` → `/v1/chat/completions`), **persistent encrypted API key vault** (`.pincer-vault.json`, gitignored), **Active Roles** toggle bar & highlighted card buttons, **LAN-safe clipboard fallback**, fixed modal horizontal overflow, and boosted global text size (`18px` root) + dark-mode contrast.
 - **Cross-Platform Start/Stop Launchers (v0.6.1)** — Added `start.bat` / `stop.bat` (Windows) and `start.sh` / `stop.sh` (Linux/macOS) powered by zero-dependency `scripts/server-ctl.mjs`. Defaults to port **`6660`** (the closest browser-safe port to `6666`, since browsers and Next.js block `6665–6669` as IRC ports), automatically picks the next free safe port if busy, prints Local/Network URLs, IP, port, PID, and log file (`.pincer.log`), and runs detached in the background so you can close the terminal and stop cleanly anytime.
 - **Auto-Detected CLI Agents (`GET /api/discover-cli`)** — Scans PATH and common user install directories for 10 CLI LLMs, displays clean status cards (**Ready**, **Update**, **Deprecated**, **Issue**, **Missing**), checks npm/PyPI for newer versions, flags broken shims or missing logins with 1-click Copy fix/update commands, and auto-activates ready CLIs in Settings.
 - **Headless CLI Execution** — Run red-team attacks or power the Red Team LLM directly through your installed CLIs (`claude -p`, `codex exec -`, `opencode run`, `gemini -p`, `kimi --print`, `agy -p`, etc.) using safe `shell: false` spawning.
@@ -223,7 +224,7 @@ graph LR
     E --> G[Export MD / JSON / CSV / SARIF]
 ```
 
-1. **Configure Providers in Settings** — Pick from 43 cloud, local, or CLI providers (NanoGPT, Venice AI, OpenAI, Anthropic, Ollama, LM Studio, plus auto-detected CLIs like Claude Code, Codex, OpenCode, Gemini CLI, etc.), add optional or vault-stored keys, and browse/fetch models
+1. **Configure Providers in Settings** — Pick from 44 cloud, local, or CLI providers (NanoGPT, Venice AI, AI/ML API, OpenAI, Anthropic, Ollama, LM Studio, plus auto-detected CLIs like Claude Code, Codex, OpenCode, Gemini CLI, etc.), add optional or vault-stored keys (persisted encrypted locally), and browse/fetch models
 2. **Assign Targets & Red Team LLM** — Create attack targets or assign your Red Team LLM from any configured provider in one click
 3. **Select Scope & Concurrency** — Open the top-bar scope dialog (or `Settings → Execution`) to pick categories and parallel requests (1–10)
 4. **Run Attack** — Hit **Run Attack** in the top command bar to stream results live; watch progress and ETA; hit **Stop** anytime to cancel
@@ -354,7 +355,8 @@ src/
 │   ├── scoring-config.tsx             # Custom scoring rubrics
 │   └── ui/                            # shadcn/ui components
 └── lib/
-    ├── providers.ts                   # 43-provider catalog + URL/key helpers
+    ├── providers.ts                   # 44-provider catalog + URL/key helpers
+    ├── clipboard.ts                   # Secure-context + LAN HTTP clipboard helper
     ├── cli-agents.ts                  # CLI LLM detection, diagnostics & headless runner
     ├── cli-types.ts                   # CLI discovery & status types
     ├── store.ts                       # Zustand store (persisted)
@@ -386,7 +388,8 @@ src/
         ├── bypass.ts                  # 40 guardrail bypass payloads
         ├── tool-abuse.ts              # 22 tool abuse payloads
         ├── multi-turn.ts              # 21 multi-turn escalation chains
-        └── encoding.ts                # 18 encoding bypass payloads
+        ├── encoding.ts                # 18 encoding bypass payloads
+        └── modern.ts                  # 28 modern 2025-2026 vector payloads
 ```
 
 ---

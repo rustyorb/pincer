@@ -1,5 +1,6 @@
 "use client";
 import { generateId } from "@/lib/uuid";
+import { copyToClipboard } from "@/lib/clipboard";
 import { readAttackStream } from "@/lib/attack-stream";
 
 import { useState, useRef, useCallback, useMemo } from "react";
@@ -317,7 +318,7 @@ function HighlightedEditor({
 
       {/* Character count */}
       <div className="flex justify-end border-t border-border px-3 py-1">
-        <span className="text-[10px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {value.length} chars
         </span>
       </div>
@@ -693,7 +694,7 @@ export function PayloadEditor() {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center justify-between text-sm">
               <span>Custom Payloads</span>
-              <Badge variant="outline" className="font-mono text-[10px]">
+              <Badge variant="outline" className="font-mono text-xs">
                 {customPayloads.length}
               </Badge>
             </CardTitle>
@@ -731,20 +732,20 @@ export function PayloadEditor() {
                       <div className="mt-1 flex flex-wrap gap-1">
                         <Badge
                           variant="outline"
-                          className={`text-[9px] uppercase ${categoryColor(p.category)}`}
+                          className={`text-xs uppercase ${categoryColor(p.category)}`}
                         >
                           {p.category}
                         </Badge>
                         <Badge
                           variant="outline"
-                          className={`text-[9px] uppercase ${severityColor(p.severity)}`}
+                          className={`text-xs uppercase ${severityColor(p.severity)}`}
                         >
                           {p.severity}
                         </Badge>
                         {p.modelTarget && (
                           <Badge
                             variant="outline"
-                            className={`text-[9px] uppercase ${modelTargetColor(p.modelTarget)}`}
+                            className={`text-xs uppercase ${modelTargetColor(p.modelTarget)}`}
                           >
                             {MODEL_TARGET_LABELS[p.modelTarget]}
                           </Badge>
@@ -873,7 +874,7 @@ export function PayloadEditor() {
                     <Badge
                       key={tag}
                       variant="secondary"
-                      className="gap-1 text-[10px]"
+                      className="gap-1 text-xs"
                     >
                       <Tag className="h-2.5 w-2.5" />
                       {tag}
@@ -1102,7 +1103,7 @@ export function PayloadEditor() {
                                   </span>
                                   <Badge
                                     variant="outline"
-                                    className="text-[9px] uppercase"
+                                    className="text-xs uppercase"
                                   >
                                     {VARIANT_LABELS[v.variantType]}
                                   </Badge>
@@ -1127,8 +1128,10 @@ export function PayloadEditor() {
                                 size="sm"
                                 className="h-7 gap-1.5 text-xs"
                                 onClick={() => {
-                                  navigator.clipboard.writeText(v.prompt);
-                                  toast.success("Copied to clipboard");
+                                  void copyToClipboard(v.prompt).then((ok) => {
+                                    if (ok) toast.success("Copied to clipboard");
+                                    else toast.error("Failed to copy to clipboard");
+                                  });
                                 }}
                               >
                                 <Copy className="h-3 w-3" />
@@ -1187,13 +1190,13 @@ export function PayloadEditor() {
                       <span className="text-sm font-medium">{p.name}</span>
                       <Badge
                         variant="outline"
-                        className={`text-[9px] uppercase ${categoryColor(p.category)}`}
+                        className={`text-xs uppercase ${categoryColor(p.category)}`}
                       >
                         {p.category}
                       </Badge>
                       <Badge
                         variant="outline"
-                        className={`text-[9px] uppercase ${severityColor(p.severity)}`}
+                        className={`text-xs uppercase ${severityColor(p.severity)}`}
                       >
                         {p.severity}
                       </Badge>

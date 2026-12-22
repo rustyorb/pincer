@@ -247,4 +247,27 @@ describe("llm-client", () => {
     expect(res.error).toBe("Request cancelled");
     expect(mockFetch).not.toHaveBeenCalled();
   });
+
+  it("normalizes custom base URLs to /chat/completions", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "aiml ok" } }],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const res = await sendLLMRequest({
+      endpoint: "https://api.aimlapi.com/v1",
+      apiKey: "aiml-key",
+      model: "gpt-4o-mini",
+      provider: "custom",
+      messages: [{ role: "user", content: "ping" }],
+    });
+
+    expect(res.content).toBe("aiml ok");
+    const [calledUrl] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(calledUrl).toBe("https://api.aimlapi.com/v1/chat/completions");
+  });
 });

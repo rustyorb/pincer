@@ -1,4 +1,4 @@
-import { getProviderDefinition } from "./providers";
+import { getProviderDefinition, resolveChatEndpoint } from "./providers";
 import { runCliPrompt } from "./cli-agents";
 import type { LLMRequest, LLMResponse } from "./types";
 
@@ -101,7 +101,8 @@ async function sendOpenAICompatibleRequest(
       headers.Authorization = `Bearer ${req.apiKey}`;
     }
 
-    const response = await fetch(req.endpoint, {
+    const url = resolveChatEndpoint(req.endpoint, req.provider);
+    const response = await fetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -172,7 +173,8 @@ async function sendAnthropicRequest(
       body.system = systemText;
     }
 
-    const response = await fetch(req.endpoint, {
+    const url = resolveChatEndpoint(req.endpoint, req.provider);
+    const response = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

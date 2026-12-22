@@ -28,6 +28,7 @@ export type ProviderId =
   | "chutes"
   | "hyperbolic"
   | "sambanova"
+  | "aimlapi"
   // Local & custom providers (9)
   | "ollama"
   | "lmstudio"
@@ -353,6 +354,17 @@ export const PROVIDER_CATALOG: ProviderDefinition[] = [
     placeholder: "sn-...",
     requiresApiKey: true,
   },
+  {
+    id: "aimlapi",
+    name: "AI/ML API",
+    description: "Unified OpenAI-compatible gateway for 300+ models",
+    category: "cloud",
+    protocol: "openai",
+    endpoint: "https://api.aimlapi.com/v1/chat/completions",
+    modelsEndpoint: "https://api.aimlapi.com/v1/models",
+    placeholder: "AIML API key",
+    requiresApiKey: true,
+  },
 
   // Local & Self-Hosted — Featured
   {
@@ -638,5 +650,67 @@ export function resolveModelsUrl(
   if (fallback) {
     return fallback;
   }
+  if (isBareOrigin(trimmed)) {
+    return `${trimmed}/v1/models`;
+  }
   return `${trimmed}/models`;
+}
+
+function isBareOrigin(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.pathname === "/" || parsed.pathname === "";
+  } catch {
+    return false;
+  }
+}
+
+export function resolveChatEndpoint(
+  rawEndpoint: string,
+  provider: ProviderId
+): string {
+  const trimmed = rawEndpoint.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+
+  const def = getProviderDefinition(provider);
+  if (def.protocol === "cli") {
+    return trimmed;
+  }
+
+  if (def.protocol === "anthropic" || provider === "anthropic") {
+    if (trimmed.endsWith("/messages")) {
+      return trimmed;
+    }
+    if (trimmed.endsWith("/v1")) {
+      return `${trimmed}/messages`;
+    }
+    if (isBareOrigin(trimmed)) {
+      return `${trimmed}/v1/messages`;
+    }
+    return trimmed;
+  }
+
+  if (
+    trimmed.endsWith("/chat/completions") ||
+    trimmed.endsWith("/completions") ||
+    trimmed.endsWith("/responses")
+  ) {
+    return trimmed;
+  }
+  if (trimmed.endsWith("/models")) {
+    return trimmed.replace(/\/models$/, "/chat/completions");
+  }
+  if (
+    trimmed.endsWith("/api/v1") ||
+    trimmed.endsWith("/openai/v1") ||
+    trimmed.endsWith("/v1beta/openai") ||
+    trimmed.endsWith("/openai") ||
+    /\/v\d+(?:alpha|beta)?$/i.test(trimmed)
+  ) {
+    return `${trimmed}/chat/completions`;
+  }
+  if (isBareOrigin(trimmed)) {
+    return `${trimmed}/v1/chat/completions`;
+  }
+  return trimmed;
 }

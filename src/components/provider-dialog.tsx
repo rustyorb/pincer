@@ -372,23 +372,25 @@ export function ProviderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
+      <DialogContent className="max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-xl">
+        <DialogHeader className="min-w-0">
           <DialogTitle className="flex items-center gap-2">
             {def.category === "cloud" ? (
-              <Cloud className="h-4.5 w-4.5 text-redpincer" />
+              <Cloud className="h-4.5 w-4.5 shrink-0 text-redpincer" />
             ) : (
-              <HardDrive className="h-4.5 w-4.5 text-lobster" />
+              <HardDrive className="h-4.5 w-4.5 shrink-0 text-lobster" />
             )}
-            {isEditing ? `Edit ${editingProvider.name}` : `Configure ${def.name}`}
+            <span className="truncate">
+              {isEditing ? `Edit ${editingProvider.name}` : `Configure ${def.name}`}
+            </span>
           </DialogTitle>
           <DialogDescription>{def.description}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-1">
+        <div className="min-w-0 space-y-4 py-1">
           {/* Provider Type */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="provider-type">Provider</Label>
               <Select value={providerId} onValueChange={handleProviderChange}>
                 <SelectTrigger id="provider-type" className="w-full bg-background">
@@ -396,7 +398,7 @@ export function ProviderDialog({
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
                   <SelectGroup>
-                    <SelectLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <SelectLabel className="text-xs uppercase tracking-wider text-muted-foreground">
                       Cloud Providers ({cloudProviders.length})
                     </SelectLabel>
                     {cloudProviders.map((p) => (
@@ -406,7 +408,7 @@ export function ProviderDialog({
                     ))}
                   </SelectGroup>
                   <SelectGroup>
-                    <SelectLabel className="mt-1 border-t border-border pt-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <SelectLabel className="mt-1 border-t border-border pt-2 text-xs uppercase tracking-wider text-muted-foreground">
                       Local & Self-Hosted ({localProviders.length})
                     </SelectLabel>
                     {localProviders.map((p) => (
@@ -416,7 +418,7 @@ export function ProviderDialog({
                     ))}
                   </SelectGroup>
                   <SelectGroup>
-                    <SelectLabel className="mt-1 border-t border-border pt-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <SelectLabel className="mt-1 border-t border-border pt-2 text-xs uppercase tracking-wider text-muted-foreground">
                       CLI Agents ({cliProviders.length})
                     </SelectLabel>
                     {cliProviders.map((p) => (
@@ -429,7 +431,7 @@ export function ProviderDialog({
               </Select>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="provider-name">Display Name</Label>
               <Input
                 id="provider-name"
@@ -439,19 +441,19 @@ export function ProviderDialog({
                   setNameCustomized(true);
                 }}
                 placeholder="e.g., NanoGPT Personal, Local Ollama"
-                className="bg-background"
+                className="w-full min-w-0 bg-background"
               />
             </div>
           </div>
 
           {/* Endpoint */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="provider-endpoint">API Endpoint</Label>
               <Badge
                 variant="outline"
                 className={cn(
-                  "text-[10px] font-medium",
+                  "text-xs font-medium",
                   def.category === "cloud"
                     ? "border-border text-muted-foreground"
                     : "border-lobster/30 text-lobster"
@@ -475,27 +477,40 @@ export function ProviderDialog({
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
               placeholder="https://api.example.com/v1/chat/completions"
-              className="bg-background font-mono text-xs"
+              className="w-full min-w-0 bg-background font-mono text-xs"
             />
+            {def.protocol !== "cli" && (
+              <p className="text-xs text-muted-foreground">
+                Accepts a base URL (e.g.{" "}
+                <span className="font-mono">https://api.aimlapi.com/v1</span>) or full{" "}
+                <span className="font-mono">
+                  {def.protocol === "anthropic" ? "/messages" : "/chat/completions"}
+                </span>{" "}
+                URL.
+              </p>
+            )}
           </div>
 
           {/* API Key */}
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="provider-key">
               {requiresKey
                 ? "API Key"
                 : "API Key (Optional — not needed for local servers)"}
             </Label>
             {isEditing && hasExistingVaultKey && !apiKey.trim() && !forceKeyInput ? (
-              <div className="flex items-center gap-2">
-                <div className="flex flex-1 items-center gap-2 rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-muted-foreground">
-                  <Lock className="h-3.5 w-3.5 text-success" />
-                  <span>{editingProvider?.apiKeyLabel || "Stored in vault"}</span>
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-muted-foreground">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-success" />
+                  <span className="truncate">
+                    {editingProvider?.apiKeyLabel || "Stored in vault"}
+                  </span>
                 </div>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="shrink-0"
                   onClick={() => {
                     setForceKeyInput(true);
                     setApiKey("");
@@ -505,14 +520,14 @@ export function ProviderDialog({
                 </Button>
               </div>
             ) : (
-              <div className="relative">
+              <div className="relative w-full min-w-0">
                 <Input
                   id="provider-key"
                   type={showKey ? "text" : "password"}
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder={def.placeholder}
-                  className="bg-background pr-10 font-mono text-xs"
+                  className="w-full min-w-0 bg-background pr-10 font-mono text-xs"
                 />
                 <button
                   type="button"
@@ -531,7 +546,7 @@ export function ProviderDialog({
           </div>
 
           {/* Model selection */}
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="provider-model">Default Model</Label>
               <div className="flex items-center gap-1.5">
@@ -584,11 +599,11 @@ export function ProviderDialog({
             />
 
             {fetchError && (
-              <p className="text-xs text-redpincer">{fetchError}</p>
+              <p className="break-words text-xs text-redpincer">{fetchError}</p>
             )}
 
             {showModelList && fetchedModels.length > 0 && (
-              <div className="rounded-lg border border-border bg-background/80 p-2">
+              <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-background/80 p-2">
                 <div className="relative mb-2">
                   <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -629,7 +644,7 @@ export function ProviderDialog({
                       })
                     )}
                     {filteredModels.length > 200 && (
-                      <p className="px-2 py-1.5 text-center text-[10px] text-muted-foreground">
+                      <p className="px-2 py-1.5 text-center text-xs text-muted-foreground">
                         Showing first 200 of {filteredModels.length} matches. Keep typing to narrow down.
                       </p>
                     )}
@@ -674,9 +689,12 @@ export function ProviderDialog({
                   </span>
                 </div>
               ) : (
-                <div className="flex min-w-0 items-center gap-1.5 text-xs text-redpincer">
-                  <XCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">
+                <div className="flex min-w-0 flex-1 items-start gap-1.5 text-xs text-redpincer">
+                  <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span
+                    className="line-clamp-3 min-w-0 break-words"
+                    title={testResult.error}
+                  >
                     {testResult.error || "Connection failed"}
                   </span>
                 </div>
